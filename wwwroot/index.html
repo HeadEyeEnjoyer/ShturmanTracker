@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d10">
+  <title>Shturman</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="icon-64.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="Shturman">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="app.css?v=27">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="tb-left">
+        <span id="conn" class="conn" data-i18n-tip="tb.conn"></span>
+        <select id="mapPicker" class="map-select" data-i18n-aria="common.map"></select>
+      </div>
+      <div class="tb-center">
+        <button id="status" class="status-pill" data-tip="">
+          <span class="status-dot"></span>
+          <span id="statusText" data-i18n="status.connecting">Connecting…</span>
+          <span id="statusTimer" class="status-timer"></span>
+        </button>
+        <div id="hint" class="hint-pill" hidden></div>
+      </div>
+      <nav class="views" data-i18n-aria="tb.view">
+        <button data-view="map" class="active" data-i18n="view.map">Map</button>
+        <button data-view="history" data-i18n="view.history">History</button>
+        <button data-view="income" data-i18n="view.income">Income</button>
+        <button data-view="arena" data-i18n="view.arena">Arena</button>
+      </nav>
+    </header>
+
+    <nav id="rail" aria-label="Panels">
+      <button data-panel="layers" data-i18n-tip="panel.layers">
+        <svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/></svg>
+      </button>
+      <button data-panel="quests" data-i18n-tip="panel.questsTip">
+        <svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/></svg>
+        <span id="questBadge" class="rail-badge" hidden></span>
+      </button>
+      <button data-panel="bosses" data-i18n-tip="panel.bosses">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+      </button>
+      <button data-panel="events" data-i18n-tip="panel.events">
+        <svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg>
+        <span id="eventDot" class="rail-dot" hidden></span>
+      </button>
+      <span class="rail-gap"></span>
+      <button data-panel="phone" data-i18n-tip="panel.phone" id="phoneRailBtn">
+        <svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
+      </button>
+      <button data-panel="settings" data-i18n-tip="panel.settings">
+        <svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+        <span id="updateDot" class="rail-dot" hidden></span>
+      </button>
+      <a class="rail-discord" href="https://discord.gg/DBBNZa57jM" target="_blank" rel="noopener" data-i18n-tip="rail.discord" data-i18n-aria="rail.discord">
+        <svg viewBox="0 0 24 24" class="ic-fill"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>
+      </a>
+    </nav>
+
+    <aside id="drawer" hidden>
+      <div class="drawer-head">
+        <h2 id="drawerTitle"></h2>
+        <button id="drawerClose" class="icon-btn" data-i18n-aria="common.close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="drawer-body">
+        <section data-panel="layers" data-i18n-title="panel.layers">
+          <div id="layers"></div>
+        </section>
+
+        <section data-panel="quests" data-i18n-title="panel.quests">
+          <div class="section-row">
+            <span class="muted small"><span data-i18n="quests.onMap">On this map</span> <span id="questCount"></span></span>
+            <div class="seg">
+              <label><input type="radio" name="questView" value="active"><span data-i18n="quests.active">Active</span></label>
+              <label><input type="radio" name="questView" value="all"><span data-i18n="quests.all">All</span></label>
+            </div>
+          </div>
+          <ul id="mapQuests" class="quest-list"></ul>
+        </section>
+
+        <section data-panel="bosses" data-i18n-title="panel.bosses">
+          <ul id="bossList" class="boss-list"></ul>
+        </section>
+
+        <section data-panel="events" data-i18n-title="panel.events">
+          <div class="chips" id="eventFilters">
+            <label class="chip"><input type="checkbox" data-event="raid"><span data-i18n="ev.raid">Raid</span></label>
+            <label class="chip"><input type="checkbox" data-event="quest"><span data-i18n="ev.quest">Quests</span></label>
+            <label class="chip"><input type="checkbox" data-event="flea"><span data-i18n="ev.flea">Flea market</span></label>
+            <label class="chip"><input type="checkbox" data-event="group"><span data-i18n="ev.group">Group</span></label>
+          </div>
+          <ul id="feed" class="feed"></ul>
+        </section>
+
+        <section data-panel="phone" data-i18n-title="panel.phone">
+          <label class="switch"><span data-i18n="phone.allow">Allow phone access over Wi-Fi</span><input type="checkbox" id="phoneEnabled"><i></i></label>
+          <div id="phoneBody"></div>
+        </section>
+
+        <section data-panel="settings" data-i18n-title="panel.settings">
+          <a id="updateBox" class="update-box" target="_blank" rel="noopener" hidden></a>
+          <h3 data-i18n="set.map">Map</h3>
+          <label class="switch"><span data-i18n="set.autoMap">Switch to the raid map automatically</span><input type="checkbox" id="autoMap"><i></i></label>
+          <label class="switch"><span data-i18n="set.follow">Keep the map centred on your position</span><input type="checkbox" id="follow"><i></i></label>
+          <div class="field-row" id="styleRow" hidden>
+            <span data-i18n="set.style">Style</span>
+            <div class="seg">
+              <label><input type="radio" name="style" value="svg"><span data-i18n="set.styleSvg">Abstract</span></label>
+              <label><input type="radio" name="style" value="tile"><span data-i18n="set.styleTile">Satellite</span></label>
+            </div>
+          </div>
+          <div class="field-row">
+            <span data-i18n="set.lang">Language</span>
+            <select id="lang">
+              <option value="auto" data-i18n="set.langAuto">Same as game</option>
+              <option value="de">Deutsch</option>
+              <option value="en">English</option>
+              <option value="ru">Русский</option>
+              <option value="fr">Français</option>
+              <option value="es">Español</option>
+              <option value="it">Italiano</option>
+              <option value="pl">Polski</option>
+              <option value="cs">Čeština</option>
+              <option value="tr">Türkçe</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+              <option value="zh">中文</option>
+            </select>
+          </div>
+          <button id="clearTrail" class="link-btn" data-i18n="set.clearTrail">Clear path</button>
+
+          <h3 data-i18n="set.sound">Sound</h3>
+          <label class="switch"><span data-i18n="set.soundOn">Sounds for events</span><input type="checkbox" id="sound"><i></i></label>
+          <label class="switch"><span data-i18n="set.timeWarn">Time left warning (10 / 5 / 1 min)</span><input type="checkbox" data-event="time"><i></i></label>
+          <button id="soundTest" class="link-btn" data-i18n="set.soundTest">Test sound</button>
+
+          <h3 data-i18n="set.screens">Screenshots</h3>
+          <div class="path-field" data-pc>
+            <span data-i18n="set.shotsDir">Screenshot folder</span>
+            <div class="path-row">
+              <input type="text" id="shotsDir" spellcheck="false" autocomplete="off">
+              <button id="shotsDirSave" class="path-save" type="button" data-i18n="set.save">Save</button>
+            </div>
+            <div class="path-meta"><span id="shotsDirState"></span><button id="shotsDirReset" class="link-btn" type="button" data-i18n="set.shotsDirReset">Use default</button></div>
+          </div>
+          <label class="switch"><span data-i18n="set.deleteShots">Delete screenshots after the raid</span><input type="checkbox" id="deleteShots"><i></i></label>
+          <p class="setting-note" data-i18n="set.deleteShotsNote">Only the position screenshots from that raid. They go to the recycle bin, other pictures stay.</p>
+
+          <h3 data-discord hidden data-i18n="set.discord">Discord</h3>
+          <label class="switch" data-discord hidden><span data-i18n="set.discordOn">Show Discord status</span><input type="checkbox" id="discordPresence"><i></i></label>
+          <p class="setting-note" data-discord hidden data-i18n="set.discordNote">Friends see in Discord whether you&#39;re in the menu, searching or in raid, with map and time left.</p>
+
+          <h3 data-pc data-i18n="set.advanced">Advanced</h3>
+          <label class="switch" data-pc><span data-i18n="set.debug">Debug output</span><input type="checkbox" id="debugOutput"><i></i></label>
+          <p class="setting-note" data-pc data-i18n="set.debugNote">Shows what Shturman detects in the console window: game start, search, raids, Arena, quests, positions and Discord status. Useful for bug reports.</p>
+          <button id="openLogs" class="link-btn" type="button" data-pc data-i18n="set.openLogs">Open log folder</button>
+
+          <div class="settings-foot">
+            <div class="foot-links">
+              <a class="foot-link discord" href="https://discord.gg/DBBNZa57jM" target="_blank" rel="noopener" data-i18n="set.discordJoin">Join Discord</a>
+              <a class="foot-link coffee" href="https://buymeacoffee.com/shturmantracker" target="_blank" rel="noopener" data-i18n="set.support">Support</a>
+            </div>
+            <button id="shutdown" class="btn-exit" data-i18n="set.shutdown">Quit tool</button>
+            <p class="credits">
+              <b>Shturman</b> · <span data-i18n="set.creditsData">Maps &amp; data:</span> <a href="https://tarkov.dev" target="_blank" rel="noopener">tarkov.dev</a>
+              <span data-i18n="set.creditsSvg">(SVG maps CC BY-NC-SA 4.0)</span> · <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>.
+              <span data-i18n="set.disclaimer">Unofficial, not affiliated with Battlestate Games. Only reads logs and screenshot file names.</span>
+            </p>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <main id="mapWrap">
+      <div id="map"></div>
+      <div id="floorBar" class="floor-bar" hidden></div>
+      <div id="lobby" class="lobby" hidden>
+        <div class="lobby-inner">
+          <div class="lobby-head">
+            <div>
+              <div id="lobbyPhase" class="lobby-phase"></div>
+              <h2 id="lobbyMap" class="lobby-map"></h2>
+            </div>
+            <div id="lobbyTimer" class="lobby-timer"></div>
+          </div>
+          <div id="lobbyMeta" class="lobby-meta"></div>
+          <h3 data-i18n="lobby.group">Group</h3>
+          <div id="lobbyGroup" class="lobby-group"></div>
+          <div class="lobby-cols">
+            <div>
+              <h3 data-i18n="lobby.bosses">Bosses</h3>
+              <ul id="lobbyBosses" class="lobby-list"></ul>
+            </div>
+            <div>
+              <h3 data-i18n="lobby.quests">Your quests here</h3>
+              <ul id="lobbyQuests" class="lobby-list"></ul>
+            </div>
+          </div>
+          <button id="lobbyClose" class="btn" data-i18n="lobby.showMap">Show map</button>
+        </div>
+      </div>
+      <div id="toasts" class="toasts"></div>
+      <div id="loading" class="loading" hidden><div class="spinner"></div><span id="loadingText" data-i18n="common.loading">Loading…</span></div>
+      <div id="toast" class="toast" hidden></div>
+    </main>
+
+    <main id="pageWrap" class="page" hidden>
+      <div id="page"></div>
+    </main>
+    <div id="tip" class="tip" hidden></div>
+
+    <div id="splash" class="splash" hidden>
+      <div class="splash-card">
+        <img src="icon-180.png" alt="" width="76" height="76">
+        <h2 data-i18n="splash.title">Shturman is free</h2>
+        <p data-i18n="splash.text">If the tool helps you in raid, a coffee is always appreciated.</p>
+        <a class="bmc-btn" href="https://buymeacoffee.com/shturmantracker" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24"><path d="M20.216 6.415l-.132-.666c-.119-.598-.388-1.163-1.001-1.379-.197-.069-.42-.098-.57-.241-.152-.143-.196-.366-.231-.572-.065-.378-.125-.756-.192-1.133-.057-.325-.102-.69-.25-.987-.195-.4-.597-.634-.996-.788a5.723 5.723 0 00-.626-.194c-1-.263-2.05-.36-3.077-.416a25.834 25.834 0 00-3.7.062c-.915.083-1.88.184-2.75.5-.318.116-.646.256-.888.501-.297.302-.393.77-.177 1.146.154.267.415.456.692.58.36.162.737.284 1.123.366 1.075.238 2.189.331 3.287.37 1.218.05 2.437.01 3.65-.118.299-.033.598-.073.896-.119.352-.054.578-.513.474-.834-.124-.383-.457-.531-.834-.473-.466.074-.96.108-1.382.146-1.177.08-2.358.082-3.536.006a22.228 22.228 0 01-1.157-.107c-.086-.01-.18-.025-.258-.036-.243-.036-.484-.08-.724-.13-.111-.027-.111-.185 0-.212h.005c.277-.06.557-.108.838-.147h.002c.131-.009.263-.032.394-.048a25.076 25.076 0 013.426-.12c.674.019 1.347.067 2.017.144l.228.031c.267.04.533.088.798.145.392.085.895.113 1.07.542.055.137.08.288.111.431l.319 1.484a.237.237 0 01-.199.284h-.003c-.037.006-.075.01-.112.015a36.704 36.704 0 01-4.743.295 37.059 37.059 0 01-4.699-.304c-.14-.017-.293-.042-.417-.06-.326-.048-.649-.108-.973-.161-.393-.065-.768-.032-1.123.161-.29.16-.527.404-.675.701-.154.316-.199.66-.267 1-.069.34-.176.707-.135 1.056.087.753.613 1.365 1.37 1.502a39.69 39.69 0 0011.343.376.483.483 0 01.535.53l-.071.697-1.018 9.907c-.041.41-.047.832-.125 1.237-.122.637-.553 1.028-1.182 1.171-.577.131-1.165.2-1.756.205-.656.004-1.31-.025-1.966-.022-.699.004-1.556-.06-2.095-.58-.475-.458-.54-1.174-.605-1.793l-.731-7.013-.322-3.094c-.037-.351-.286-.695-.678-.678-.336.015-.718.3-.678.679l.228 2.185.949 9.112c.147 1.344 1.174 2.068 2.446 2.272.742.12 1.503.144 2.257.156.966.016 1.942.053 2.892-.122 1.408-.258 2.465-1.198 2.616-2.657.34-3.332.683-6.663 1.024-9.995l.215-2.087a.484.484 0 01.39-.426c.402-.078.787-.212 1.074-.518.455-.488.546-1.124.385-1.766zm-1.478.772c-.145.137-.363.201-.578.233-2.416.359-4.866.54-7.308.46-1.748-.06-3.477-.254-5.207-.498-.17-.024-.353-.055-.47-.18-.22-.236-.111-.71-.054-.995.052-.26.152-.609.463-.646.484-.057 1.046.148 1.526.22.577.088 1.156.159 1.737.212 2.48.226 5.002.19 7.472-.14.45-.06.899-.13 1.345-.21.399-.072.84-.206 1.08.206.166.281.188.657.162.974a.544.544 0 01-.169.364zm-6.159 3.9c-.862.37-1.84.788-3.109.788a5.884 5.884 0 01-1.569-.217l.877 9.004c.065.78.717 1.38 1.5 1.38 0 0 1.243.065 1.658.065.447 0 1.786-.065 1.786-.065.783 0 1.434-.6 1.499-1.38l.94-9.95a3.996 3.996 0 00-1.322-.238c-.826 0-1.491.284-2.26.613z"/></svg>
+          <span>Buy me a coffee</span>
+        </a>
+        <button id="splashClose" class="splash-close" type="button" data-i18n="splash.continue">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <pattern id="hzHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+        <rect width="2.5" height="7" fill="#ff4d4d"></rect>
+      </pattern>
+    </defs>
+  </svg>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="app.js?v=27"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "quests": [
+    {
+      "id": "6a7637fed31fb1191903fc07",
+      "name": "Fog of War",
+      "trader": "54cb50c76803fa8b248b4571",
+      "maps": ["lighthouse"],
+      "objectives": [
+        "Scout the Rogues' position near the BRDM car in the northern part of the water treatment plant on Lighthouse",
+        "Scout the Rogues' checkpoint with the guard tower in the southwestern part of the water treatment plant on Lighthouse",
+        "Scout the water treatment plant territory from the roof of any of the plant buildings on Lighthouse"
+      ]
+    },
+    {
+      "id": "6a763a2fce9a947b4d0918a6",
+      "name": "Number Temporarily Unavailable",
+      "trader": "54cb50c76803fa8b248b4571",
+      "maps": ["lighthouse"],
+      "objectives": [
+        { "text": "Stash Electronic components at Prapor's new camp on Lighthouse", "count": 3, "bring": "6389c70ca33d8c4cdf4932c6", "kind": "plant" },
+        { "text": "Stash a Military cable at Prapor's new camp on Lighthouse", "count": 1, "bring": "5d0375ff86f774186372f685", "kind": "plant" },
+        { "text": "Stash Capacitors at Prapor's new camp on Lighthouse", "count": 3, "bring": "5c06782b86f77426df5407d2", "kind": "plant" }
+      ]
+    },
+    {
+      "id": "6ac3bc49f3f4480654003d7a",
+      "name": "Hidden Route",
+      "trader": "54cb57776803fa99248b456e",
+      "maps": ["factory", "night-factory"],
+      "objectives": [
+        "Locate the transit to The Lab on Factory"
+      ]
+    }
+  ]
+}

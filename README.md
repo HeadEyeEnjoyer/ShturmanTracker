@@ -1,0 +1,112 @@
+# Shturman
+
+*Штурман – Russian for "navigator", and the boss on Woods.*
+
+Live map and raid tracker for Escape from Tarkov and Tarkov Arena. Shturman runs as a small local service on your
+PC and shows the map in your browser, or on your phone and tablet in the same Wi-Fi.
+
+It only reads EFT's log files and screenshot file names. No memory reading, no network sniffing, no injection.
+
+## Download
+
+Grab the latest `Shturman-x.y.z-win-x64.zip` from the
+[releases page](https://github.com/HeadEyeEnjoyer/ShturmanTracker/releases/latest), unzip it anywhere and start
+`Shturman.exe`. No installation and no .NET download needed. Your browser opens `http://localhost:5123`.
+
+Only download Shturman from this page. Each release lists the SHA-256 checksum of the zip file.
+
+## Features
+
+- **All maps** from tarkov.dev, as abstract SVG map or satellite view, with floors. The floor follows your position.
+- **Toggleable layers**: extracts (PMC/Scav/shared), transits, spawns (PMC/Scav/sniper/boss), containers, loose loot
+  (search, minimum value, categories), locks with keys, switches, stationary weapons, BTR stops, mines and sniper
+  zones, artillery, quest objectives, place names
+- **Raid detection from the logs**: search, match found (with sound), raid start and end, search and loading time,
+  server, raid ID, PvP/PvE. The map switches to the raid map automatically.
+- **Your position**: press the screenshot key in raid. EFT writes position and view direction into the file name.
+- **Loading screen** while searching: group with level, side and ready state, estimated wait, bosses and your quests
+  on that map
+- **Quests** from the logs (started, completed, failed) with objectives, keys and items to bring
+- **Raid history**, **income** (flea sales, quest rewards, insurance) and **events** with sounds per category
+- **Tarkov Arena**: Shturman switches to the Arena tab by itself. Match found sound, Discord status and a match
+  history with matches per day, play time, search and loading time per map and mode.
+- **Discord status**: friends see whether you are in the menu, searching or in raid, with map and time left
+- **Phone and tablet**: pair with a QR code, only paired devices get in
+- **Interface in your game's language**, or pick one in the settings
+
+## Settings worth knowing
+
+- **Screenshot folder**: change it if your Documents folder lives somewhere else (e.g. OneDrive)
+- **Delete screenshots after raid**: moves the position screenshots of a raid to the recycle bin
+- **Debug output**: prints what Shturman detects to the console window (game start, search, raids, Arena, quests,
+  positions, Discord status). The same lines go to `%LOCALAPPDATA%\Shturman\logs\shturman.log`
+  ("Open log folder"), with your user folder replaced by `%USERPROFILE%`. Please attach it to bug reports.
+
+Shturman only listens on `localhost` until you turn on phone access, so Windows does not ask for firewall
+access on the first start. It checks GitHub for a newer release on start and shows a link in the settings.
+
+## Command line options
+
+| Option | Effect |
+|---|---|
+| `--port 5200` | use another port |
+| `--logs "D:\EFT\Logs"` | EFT log folder, if it is not found automatically |
+| `--arena-logs "PATH"` | Arena log folder, if it is not found automatically |
+| `--screenshots "PATH"` | other screenshot folder |
+| `--data "PATH"` | own data folder for cache, settings and history (e.g. for tests) |
+| `--no-browser` | do not open the browser on start |
+
+Your data lives in `%LOCALAPPDATA%\Shturman` (history, settings, cache). Delete that folder to reset Shturman.
+
+## Limits
+
+Because Shturman only reads logs and screenshot file names, there is
+
+- no continuous live position, only one per screenshot,
+- no enemies and no actually spawned loot, only possible spawn points,
+- quest status only for quests that appear in the logs you still have (EFT deletes old logs).
+
+Shturman is an unofficial third-party tool and not affiliated with Battlestate Games. Use it at your own risk; the
+authors take no responsibility for bans or other account actions.
+
+## Building from source
+
+Requires the .NET 8 SDK.
+
+```
+dotnet run -c Release
+```
+
+Release build (self-contained, single file):
+
+```
+dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
+```
+
+## Project layout
+
+- `Services/LogWatcher.cs`: EFT logs (application, backend, output, push notifications)
+- `Services/ArenaWatcher.cs`: Tarkov Arena lifecycle log
+- `Services/ScreenshotWatcher.cs`: position from screenshot file names
+- `Services/TarkovData.cs`: data from json.tarkov.dev, cached for 6 hours
+- `Services/EventHub.cs`: live state and server-sent events to the browser
+- `Services/DiscordPresence.cs`: Discord status over the local Discord IPC pipe
+- `wwwroot/`: interface (Leaflet), texts in `wwwroot/lang/<code>.json`
+
+## License
+
+Shturman is free software under the [GNU General Public License v3.0](LICENSE). You may use, change and share it;
+changed versions must stay open source under the same license.
+
+## Credits and licenses
+
+- Map, item and quest data: [tarkov.dev](https://tarkov.dev) / [the-hideout](https://github.com/the-hideout)
+- SVG maps: [tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps), CC BY-NC-SA 4.0 (non-commercial)
+- Coordinate conversion after tarkov.dev (MIT), screenshot file name format after TarkovMonitor
+- [Leaflet](https://leafletjs.com) (BSD-2), [QRCoder](https://github.com/codebude/QRCoder) (MIT),
+  [Clipper2](https://github.com/AngusJohnson/Clipper2) (Boost), full texts in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)
+
+Community and bug reports: [Discord](https://discord.gg/DBBNZa57jM) ·
+Support the project: [Buy me a coffee](https://buymeacoffee.com/shturmantracker)
+
+Escape from Tarkov is a trademark of Battlestate Games.

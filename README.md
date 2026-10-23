@@ -7,6 +7,16 @@ PC and shows the map in your browser, or on your phone and tablet in the same Wi
 
 It only reads EFT's log files and screenshot file names. No memory reading, no network sniffing, no injection.
 
+![Shturman in a raid on Woods: your path from screenshots, time left, extracts and boss spawns](docs/screens/map.jpg)
+
+| | |
+|---|---|
+| ![Search screen with group, bosses and your quests on that map](docs/screens/lobby.jpg) | ![Toggleable map layers](docs/screens/map-layers.jpg) |
+| ![Active quests on this map with items to bring](docs/screens/quests.jpg) | ![Tarkov Arena match tracking](docs/screens/arena.jpg) |
+| ![Raid history](docs/screens/history.jpg) | ![Income from flea market, quests and insurance](docs/screens/income.jpg) |
+
+<p align="center"><img src="docs/screens/phone.jpg" width="280" alt="Shturman on a phone"></p>
+
 ## Download
 
 Grab the latest `Shturman-x.y.z-win-x64.zip` from the

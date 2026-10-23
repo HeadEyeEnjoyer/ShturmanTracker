@@ -369,6 +369,7 @@
   "set.discordJoin": "Join Discord",
   "set.support": "Support",
   "splash.continue": "Continue",
+  "tab.elsewhere": "Shturman is open in another tab",
   "splash.title": "Shturman is free",
   "splash.text": "If the tool helps you in raid, a coffee is always appreciated.",
   "set.advanced": "Advanced",
@@ -387,5 +388,7 @@
   "phone.restarting": "Restarting…",
   "update.available": "Update available: Shturman {v}",
   "update.download": "Download",
-  "update.toast": "Shturman {v} is available. Details in the settings."
+  "update.toast": "Shturman {v} is available. Details in the settings.",
+  "tab.elsewhereText": "Only one tab stays live, otherwise the browser runs out of connections.",
+  "tab.useHere": "Use here"
 }

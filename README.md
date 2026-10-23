@@ -9,7 +9,7 @@ It only reads EFT's log files and screenshot file names. No memory reading, no n
 
 ## Download
 
-Grab the latest `Shturman-1.0.0-win-x64.zip` from the
+Grab the latest `Shturman-x.y.z-win-x64.zip` from the
 [releases page](https://github.com/HeadEyeEnjoyer/ShturmanTracker/releases/latest), unzip it anywhere and start
 `Shturman.exe`. No installation and no .NET download needed. Your browser opens `http://localhost:5123`.
 

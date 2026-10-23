@@ -380,6 +380,7 @@
   "set.discordJoin": "Discord'a katıl",
   "set.support": "Destek ol",
   "splash.continue": "Devam",
+  "tab.elsewhere": "Shturman başka bir sekmede açık",
   "splash.title": "Shturman ücretsiz",
   "splash.text": "Araç baskında işine yarıyorsa bir kahve ısmarlayabilirsin.",
   "set.advanced": "Gelişmiş",
@@ -398,5 +399,7 @@
   "phone.restarting": "Yeniden başlatılıyor…",
   "update.available": "Güncelleme var: Shturman {v}",
   "update.download": "İndir",
-  "update.toast": "Shturman {v} yayında. Ayrıntılar ayarlarda."
+  "update.toast": "Shturman {v} yayında. Ayrıntılar ayarlarda.",
+  "tab.elsewhereText": "Yalnızca bir sekme canlı kalır, aksi halde tarayıcının bağlantıları tükenir.",
+  "tab.useHere": "Burada kullan"
 }

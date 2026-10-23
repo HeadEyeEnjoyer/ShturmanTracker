@@ -266,6 +266,7 @@ g.basemap-hazard * { fill: #ff4d4d !important; fill-opacity: 1 !important; strok
 }
 .splash-close:hover:not(:disabled) { background: var(--fill-2); }
 .splash-close:disabled { color: var(--faint); cursor: default; }
+.elsewhere-use { margin-top: 18px; }
 
 .quest-list, .boss-list, .feed { list-style: none; margin: 0; padding: 0; }
 .quest-list > li { padding: 10px 0; border-top: 1px solid var(--line); }

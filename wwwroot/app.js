@@ -1935,6 +1935,21 @@
 
   let eventSource = null;
   let tickTimer = null;
+  const tabId = Math.random().toString(36).slice(2);
+  let tabChannel = null;
+  try { tabChannel = new BroadcastChannel('shturman'); } catch { }
+
+  function claimTab() {
+    tabChannel?.postMessage({ type: 'claim', id: tabId });
+  }
+
+  function releaseTab() {
+    eventSource?.close();
+    eventSource = null;
+    setConn(false);
+    $('#elsewhere').hidden = false;
+  }
+
   function connect() {
     eventSource?.close();
     const es = new EventSource(`/api/events?lang=${encodeURIComponent(settings.lang)}`);
@@ -2179,6 +2194,13 @@
       renderStatus();
       renderFeed();
     }
+    if (tabChannel) tabChannel.onmessage = (e) => { if (e.data?.type === 'claim' && e.data.id !== tabId) releaseTab(); };
+    $('#elsewhereUse').onclick = () => {
+      $('#elsewhere').hidden = true;
+      claimTab();
+      connect();
+    };
+    claimTab();
     connect();
     await loadMapList();
     let start = store.get('map', 'customs');

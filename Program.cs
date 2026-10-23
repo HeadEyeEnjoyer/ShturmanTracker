@@ -369,6 +369,7 @@ app.MapGet("/api/events", async (string? lang, HttpContext ctx, EventHub hub, IH
     var (id, reader) = hub.Subscribe(lang);
     try
     {
+        await ctx.Response.WriteAsync("retry: 1000\n\n", ct);
         await ctx.Response.WriteAsync(EventHub.Format("state", hub.Snapshot(lang)), ct);
         await ctx.Response.Body.FlushAsync(ct);
         while (!ct.IsCancellationRequested)
@@ -418,7 +419,14 @@ app.Lifetime.ApplicationStarted.Register(() =>
         }
     });
 
-    if (opts.OpenBrowser) OpenBrowser(local);
+    if (!opts.OpenBrowser) return;
+    var hub = app.Services.GetRequiredService<EventHub>();
+    _ = Task.Run(async () =>
+    {
+        await Task.Delay(3500);
+        if (hub.Subscribers == 0) OpenBrowser(local);
+        else app.Logger.LogInformation("A Shturman tab is already open, not opening another one");
+    });
 });
 
 try

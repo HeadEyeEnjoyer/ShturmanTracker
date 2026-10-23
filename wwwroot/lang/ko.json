@@ -380,6 +380,7 @@
   "set.discordJoin": "디스코드 참여",
   "set.support": "후원하기",
   "splash.continue": "계속",
+  "tab.elsewhere": "Shturman이 다른 탭에서 열려 있습니다",
   "splash.title": "Shturman은 무료입니다",
   "splash.text": "레이드에 도움이 되었다면 커피 한 잔으로 응원해 주세요.",
   "set.advanced": "고급",
@@ -398,5 +399,7 @@
   "phone.restarting": "다시 시작하는 중…",
   "update.available": "업데이트 있음: Shturman {v}",
   "update.download": "다운로드",
-  "update.toast": "Shturman {v}이(가) 나왔습니다. 자세한 내용은 설정에서."
+  "update.toast": "Shturman {v}이(가) 나왔습니다. 자세한 내용은 설정에서.",
+  "tab.elsewhereText": "실시간 연결은 탭 하나만 유지됩니다. 그렇지 않으면 브라우저 연결이 부족해집니다.",
+  "tab.useHere": "여기서 사용"
 }

@@ -380,6 +380,7 @@
   "set.discordJoin": "Dołącz do Discorda",
   "set.support": "Wesprzyj",
   "splash.continue": "Dalej",
+  "tab.elsewhere": "Shturman jest otwarty w innej karcie",
   "splash.title": "Shturman jest darmowy",
   "splash.text": "Jeśli narzędzie pomaga ci w rajdzie, ucieszę się z kawy.",
   "set.advanced": "Zaawansowane",
@@ -398,5 +399,7 @@
   "phone.restarting": "Restartowanie…",
   "update.available": "Dostępna aktualizacja: Shturman {v}",
   "update.download": "Pobierz",
-  "update.toast": "Dostępny jest Shturman {v}. Szczegóły w ustawieniach."
+  "update.toast": "Dostępny jest Shturman {v}. Szczegóły w ustawieniach.",
+  "tab.elsewhereText": "Aktywna zostaje tylko jedna karta, inaczej przeglądarce zabraknie połączeń.",
+  "tab.useHere": "Użyj tutaj"
 }

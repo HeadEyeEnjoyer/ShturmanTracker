@@ -382,6 +382,7 @@
   "splash.title": "Shturman ist kostenlos",
   "splash.text": "Wenn dir das Tool im Raid hilft, freue ich mich über einen Kaffee.",
   "splash.continue": "Weiter",
+  "tab.elsewhere": "Shturman ist in einem anderen Tab offen",
   "set.advanced": "Erweitert",
   "set.debug": "Debug output",
   "set.debugNote": "Zeigt im Konsolenfenster, was Shturman erkennt: Spielstart, Suche, Raids, Arena, Quests, Positionen und Discord-Status. Hilfreich für Fehlerberichte.",
@@ -398,5 +399,7 @@
   "phone.restarting": "Startet neu…",
   "update.available": "Update verfügbar: Shturman {v}",
   "update.download": "Herunterladen",
-  "update.toast": "Shturman {v} ist verfügbar. Mehr in den Einstellungen."
+  "update.toast": "Shturman {v} ist verfügbar. Mehr in den Einstellungen.",
+  "tab.elsewhereText": "Nur ein Tab bleibt live, sonst gehen dem Browser die Verbindungen aus.",
+  "tab.useHere": "Hier verwenden"
 }

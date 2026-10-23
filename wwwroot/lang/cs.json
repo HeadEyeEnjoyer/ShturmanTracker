@@ -380,6 +380,7 @@
   "set.discordJoin": "Připojit se na Discord",
   "set.support": "Podpořit",
   "splash.continue": "Pokračovat",
+  "tab.elsewhere": "Shturman je otevřený v jiné kartě",
   "splash.title": "Shturman je zdarma",
   "splash.text": "Pokud ti nástroj v raidu pomáhá, potěší mě káva.",
   "set.advanced": "Pokročilé",
@@ -398,5 +399,7 @@
   "phone.restarting": "Restartuje se…",
   "update.available": "Dostupná aktualizace: Shturman {v}",
   "update.download": "Stáhnout",
-  "update.toast": "Je dostupný Shturman {v}. Podrobnosti v nastavení."
+  "update.toast": "Je dostupný Shturman {v}. Podrobnosti v nastavení.",
+  "tab.elsewhereText": "Aktivní zůstává jen jedna karta, jinak prohlížeči dojdou spojení.",
+  "tab.useHere": "Použít zde"
 }

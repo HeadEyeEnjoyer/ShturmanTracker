@@ -191,6 +191,11 @@ public sealed class EventHub
         }
     }
 
+    public int Subscribers
+    {
+        get { lock (_gate) return _subscribers.Count; }
+    }
+
     public void Unsubscribe(int id)
     {
         lock (_gate)

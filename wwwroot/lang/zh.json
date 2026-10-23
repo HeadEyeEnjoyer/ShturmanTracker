@@ -380,6 +380,7 @@
   "set.discordJoin": "加入 Discord",
   "set.support": "支持",
   "splash.continue": "继续",
+  "tab.elsewhere": "Shturman 已在另一个标签页中打开",
   "splash.title": "Shturman 免费使用",
   "splash.text": "如果这个工具在战局中帮到了你，欢迎请我喝杯咖啡。",
   "set.advanced": "高级",
@@ -398,5 +399,7 @@
   "phone.restarting": "正在重启…",
   "update.available": "有可用更新：Shturman {v}",
   "update.download": "下载",
-  "update.toast": "Shturman {v} 已发布。详情见设置。"
+  "update.toast": "Shturman {v} 已发布。详情见设置。",
+  "tab.elsewhereText": "只有一个标签页保持实时连接，否则浏览器的连接数会用完。",
+  "tab.useHere": "在此使用"
 }

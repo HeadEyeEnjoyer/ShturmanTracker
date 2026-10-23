@@ -380,6 +380,7 @@
   "set.discordJoin": "Войти в Discord",
   "set.support": "Поддержать",
   "splash.continue": "Продолжить",
+  "tab.elsewhere": "Shturman открыт в другой вкладке",
   "splash.title": "Shturman бесплатный",
   "splash.text": "Если инструмент помогает тебе в рейде, буду рад чашке кофе.",
   "set.advanced": "Дополнительно",
@@ -398,5 +399,7 @@
   "phone.restarting": "Перезапуск…",
   "update.available": "Доступно обновление: Shturman {v}",
   "update.download": "Скачать",
-  "update.toast": "Доступен Shturman {v}. Подробнее в настройках."
+  "update.toast": "Доступен Shturman {v}. Подробнее в настройках.",
+  "tab.elsewhereText": "Активной остаётся только одна вкладка, иначе браузеру не хватит соединений.",
+  "tab.useHere": "Использовать здесь"
 }

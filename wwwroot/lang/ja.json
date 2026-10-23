@@ -380,6 +380,7 @@
   "set.discordJoin": "Discordに参加",
   "set.support": "サポート",
   "splash.continue": "続ける",
+  "tab.elsewhere": "Shturmanは別のタブで開いています",
   "splash.title": "Shturmanは無料です",
   "splash.text": "レイドで役に立ったら、コーヒー1杯で応援してもらえると嬉しいです。",
   "set.advanced": "詳細設定",
@@ -398,5 +399,7 @@
   "phone.restarting": "再起動中…",
   "update.available": "アップデートあり: Shturman {v}",
   "update.download": "ダウンロード",
-  "update.toast": "Shturman {v} が公開されています。詳細は設定で。"
+  "update.toast": "Shturman {v} が公開されています。詳細は設定で。",
+  "tab.elsewhereText": "ライブ接続は1つのタブだけです。複数あるとブラウザーの接続数が足りなくなります。",
+  "tab.useHere": "このタブで使う"
 }

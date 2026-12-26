@@ -9,13 +9,32 @@ It only reads EFT's log files and screenshot file names. No memory reading, no n
 
 ![Shturman in a raid on Woods: your path from screenshots, time left, extracts and boss spawns](docs/screens/map.jpg)
 
+**Pick your keys, get a route.** It updates with every screenshot you take.
+
+![Key route on Customs: four keys are picked, the route appears and follows the player](docs/screens/key-route.gif)
+
+| Raid start | Raid end |
+|---|---|
+| ![The loading screen turns into a dark scene of Customs, then into the map](docs/screens/raid-start.gif) | ![The map fades into a dark scene of Woods, then into the raid overview](docs/screens/raid-end.gif) |
+
+**See what your squad brings** while the raid is loading.
+
+![Loading screen with the loadouts of two group members, including ammo, bags and secure container](docs/screens/lobby.jpg)
+
 | | |
 |---|---|
-| ![Search screen with group, bosses and your quests on that map](docs/screens/lobby.jpg) | ![Toggleable map layers](docs/screens/map-layers.jpg) |
-| ![Active quests on this map with items to bring](docs/screens/quests.jpg) | ![Tarkov Arena match tracking](docs/screens/arena.jpg) |
+| ![Active quests on this map with items to bring](docs/screens/quests.jpg) | ![Toggleable map layers](docs/screens/map-layers.jpg) |
 | ![Raid history](docs/screens/history.jpg) | ![Income from flea market, quests and insurance](docs/screens/income.jpg) |
 
-<p align="center"><img src="docs/screens/phone.jpg" width="280" alt="Shturman on a phone"></p>
+**Every map has its own scene** behind the interface, by day, at dusk or at night.
+
+![Twelve of the map scenes, from Customs to Icebreaker](docs/screens/scenes.jpg)
+
+| Tarkov Arena | Phone |
+|---|---|
+| <img src="docs/screens/arena.jpg" width="560" alt="Tarkov Arena match tracking"> | <img src="docs/screens/phone.jpg" width="200" alt="Shturman on a phone"> |
+
+*Player names and numbers in these pictures are made up.*
 
 ## Download
 

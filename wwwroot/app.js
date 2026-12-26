@@ -43,6 +43,7 @@
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-tip]').forEach((el) => { el.dataset.tip = t(el.dataset.i18nTip); });
     document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
+    document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
     document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.dataset.title = t(el.dataset.i18nTitle); });
     const open = document.querySelector('#drawer section[data-panel]:not([hidden])');
     if (open) $('#drawerTitle').textContent = open.dataset.title;
@@ -83,6 +84,7 @@
     lever: '<svg viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="#1b212a" stroke="#ffe066" stroke-width="2"/><path d="M13.2 5.5 7.5 13h4l-1 5.5 5.8-7.6h-4z" fill="#ffe066"/></svg>',
     quest: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffd166" stroke="#14171c" stroke-width="1.6"/><rect x="10.8" y="5.8" width="2.4" height="8.4" rx="1.2" fill="#14171c"/><circle cx="12" cy="17.4" r="1.5" fill="#14171c"/></svg>',
     transit: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="#1b212a" stroke="#c58cff" stroke-width="2"/><path d="M7 12h9m-3.5-4 4 4-4 4" fill="none" stroke="#c58cff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    spawn: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#14171c" stroke="#ffd84d" stroke-width="2"/><path d="M9 18V6.5M9 7h7.5l-2 2.8 2 2.8H9" fill="#ffd84d" stroke="#ffd84d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     arrow: '<svg viewBox="0 0 32 32"><path d="M16 2 25 26 16 20.5 7 26Z" fill="#ffd84d" stroke="#14171c" stroke-width="2" stroke-linejoin="round"/></svg>',
   };
 
@@ -128,9 +130,11 @@
   };
   const settings = {
     autoMap: true, autoFloor: true, follow: true, style: 'svg', lang: 'auto', sound: true, questView: 'active',
+    sceneMap: true, sceneTime: 'auto', sceneWeather: 'auto',
     ...store.get('settings', {}),
   };
   settings.eventCats = { raid: true, time: true, quest: true, flea: true, group: true, ...(settings.eventCats || {}) };
+  settings.animSound ??= settings.sound && settings.eventCats.raid !== false;
   const saveFilters = () => store.set('filters', filters);
   const saveSettings = () => store.set('settings', settings);
 
@@ -153,6 +157,7 @@
   let manualMapFor = null;
   let view = 'map';
   let lobbyDismissedFor = null;
+  let raids = null, raidsFor = null, playFor = null;
   let shotHintFor = null, shotHintUntil = 0;
   const timeWarnings = new Set();
   const groups = {};
@@ -417,9 +422,261 @@
         k?.p ? t('pop.value', { v: fmtRub(k.p) }) : null,
         l.power ? t('pop.power') : null,
       ], k?.i);
-      icon(l.pos, ICON.key, 'tlm-lock', 18, content, { z: 300 }).addTo(g);
+      const stop = keyStops().find((s) => s.locks.includes(l));
+      icon(l.pos, ICON.key, 'tlm-lock', 18, () => content + (stop ? keyButton(stop.id) : ''), { z: 300 }).addTo(g);
     }
     return g;
+  }
+
+  const SAME_STOP = 15;
+  const REACHED = 8;
+  const FLOOR_COST = 3;
+  const CHECK = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  const CROSS = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  const stopCache = new WeakMap(), gridCache = new WeakMap();
+  let routeLayer = null, routeToken = 0, routeSignature = '', route = null;
+
+  function keyStops() {
+    if (stopCache.has(data)) return stopCache.get(data);
+    const stops = [];
+    for (const l of data.locks) {
+      if (!l.key) continue;
+      const near = stops.find((s) => s.key === l.key && Math.hypot(s.pos[0] - l.pos[0], s.pos[2] - l.pos[2]) <= SAME_STOP);
+      if (near) near.locks.push(l);
+      else stops.push({ id: `${l.key}@${Math.round(l.pos[0])},${Math.round(l.pos[2])}`, key: l.key, pos: l.pos, locks: [l] });
+    }
+    for (const s of stops) {
+      const k = data.items[s.key];
+      s.name = k?.n || t('pop.unknownKey');
+      s.short = k?.s || '';
+      s.icon = k?.i;
+      let best = 150;
+      for (const lb of cfg.labels || []) {
+        const d = Math.hypot(lb.position[0] - s.pos[0], lb.position[1] - s.pos[2]);
+        if (d < best) {
+          best = d;
+          s.place = lb.text;
+        }
+      }
+    }
+    stops.sort((a, b) => a.name.localeCompare(b.name, locale) || (a.place || '').localeCompare(b.place || '', locale));
+    stopCache.set(data, stops);
+    return stops;
+  }
+
+  function chosenStops() {
+    if (!data) return [];
+    const ids = new Set(live?.keys?.[data.layout] || []);
+    return keyStops().filter((s) => ids.has(s.id));
+  }
+
+  const raidTrail = () => (live?.phase === 'raid' ? (live.trail || []).filter((p) => p.mapKey === currentKey) : []);
+
+  function doneStops(stops) {
+    const manual = new Set(live?.keysDone || []), trail = raidTrail();
+    return new Set(stops.filter((s) => manual.has(s.id) || s.locks.some((l) => trail.some((p) =>
+      Math.abs(p.y - l.pos[1]) < 4 && Math.hypot(p.x - l.pos[0], p.z - l.pos[2]) <= REACHED))).map((s) => s.id));
+  }
+
+  function keyButton(id) {
+    const on = (live?.keys?.[data.layout] || []).includes(id);
+    return `<button class="pop-btn ${on ? 'on' : ''}" type="button" data-stop="${esc(id)}">${esc(t(on ? 'keys.remove' : 'keys.add'))}</button>`;
+  }
+
+  async function savePlan(ids) {
+    if (!live || !data) return;
+    const layout = data.layout;
+    live.keys = { ...(live.keys || {}), [layout]: ids };
+    renderKeys();
+    try {
+      const res = await post(`/api/keys/plan/${encodeURIComponent(layout)}`, ids);
+      if (!res.ok) throw new Error(String(res.status));
+    } catch {
+      toast(t('err.settings'));
+    }
+  }
+
+  function toggleStop(id) {
+    const ids = live?.keys?.[data.layout] || [];
+    savePlan(ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]);
+  }
+
+  async function markStop(id, done) {
+    const set = new Set(live.keysDone || []);
+    if (done) set.add(id);
+    else set.delete(id);
+    live.keysDone = [...set];
+    renderKeys();
+    try {
+      const res = await post('/api/keys/done', { stop: id, done });
+      if (!res.ok) throw new Error(String(res.status));
+    } catch {
+      toast(t('err.settings'));
+    }
+  }
+
+  function mapFrame() {
+    const crs = lmap.options.crs, tf = crs.transformation, b = toBounds(cfg.svgBounds || cfg.bounds);
+    const box = L.bounds(crs.latLngToPoint(b.getNorthWest(), 0), crs.latLngToPoint(b.getSouthEast(), 0));
+    const ax = Math.abs(tf._a), ay = Math.abs(tf._c), size = box.getSize();
+    return {
+      width: size.x / ax, height: size.y / ay,
+      to: (x, z) => {
+        const p = crs.latLngToPoint(L.latLng(z, x), 0);
+        return [(p.x - box.min.x) / ax, (p.y - box.min.y) / ay];
+      },
+      from: ([x, y]) => crs.pointToLatLng(L.point(x * ax + box.min.x, y * ay + box.min.y), 0),
+    };
+  }
+
+  function walkGrid() {
+    if (gridCache.has(data)) return gridCache.get(data);
+    const frame = mapFrame(), config = cfg, key = currentKey;
+    const hazards = data.hazards.flatMap((h) => h.rings.map((ring) => ring.map(([x, z]) => frame.to(x, z))));
+    const job = (async () => {
+      let grid = null;
+      if (config.svgPath) {
+        try {
+          const res = await fetch(`/api/svg/${encodeURIComponent(key)}`);
+          if (res.ok) grid = await ShturmanRoute.mapGrid(await res.text(), config.svgLayer, frame.width, frame.height, hazards);
+        } catch { }
+      }
+      return { frame, grid: grid || ShturmanRoute.uniformGrid(frame.width, frame.height), fields: new Map() };
+    })();
+    gridCache.set(data, job);
+    return job;
+  }
+
+  async function planRoute(from, stops, current) {
+    const { frame, grid, fields } = await walkGrid();
+    if (!current()) return null;
+    const cellOf = (p) => ShturmanRoute.cellAt(grid, ...frame.to(p[0], p[2]));
+    const cells = stops.map((s) => cellOf(s.pos)), climb = (a, b) => Math.abs(a[1] - b[1]) * FLOOR_COST;
+    const all = keyStops().map((s) => cellOf(s.pos));
+    for (const c of cells) {
+      if (fields.has(c)) continue;
+      fields.set(c, ShturmanRoute.field(grid, c, all));
+      await sleep(0);
+      if (!current()) return null;
+    }
+    const first = ShturmanRoute.field(grid, cellOf(from), cells);
+    const start = stops.map((s, i) => first.dist[cells[i]] + climb(from, s.pos));
+    const between = stops.map((a, i) => stops.map((b, j) => fields.get(cells[i]).dist[cells[j]] + climb(a.pos, b.pos)));
+    const seq = ShturmanRoute.order(start, between);
+    const legs = seq.map((to, i) => {
+      const line = ShturmanRoute.path(grid, i ? fields.get(cells[seq[i - 1]]) : first, cells[to]);
+      line[0] = frame.to(...(i ? [stops[seq[i - 1]].pos[0], stops[seq[i - 1]].pos[2]] : [from[0], from[2]]));
+      const end = frame.to(stops[to].pos[0], stops[to].pos[2]);
+      if (line.length > 1) line[line.length - 1] = end;
+      else line.push(end);
+      return line;
+    });
+    const metres = legs.reduce((sum, l) => sum + l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0), 0);
+    const risky = new Set(seq.filter((_, i) => ShturmanRoute.danger(grid, legs[i]) > 2).map((i) => stops[i].id));
+    return { risky, ids: seq.map((i) => stops[i].id), legs: legs.map((l) => l.map(frame.from)), metres, walkable: grid.walkable };
+  }
+
+  function drawRoute(stops, done) {
+    if (routeLayer) routeLayer.remove();
+    routeLayer = null;
+    if (view !== 'map' || !lmap || !stops.length) return;
+    routeLayer = L.layerGroup().addTo(lmap);
+    const color = getComputedStyle(document.documentElement).getPropertyValue('--route').trim();
+    (route?.legs || []).forEach((leg, i) => {
+      L.polyline(leg, { color: '#14171c', weight: i ? 6 : 8, opacity: 0.75, interactive: false }).addTo(routeLayer);
+      L.polyline(leg, { color, weight: i ? 3 : 4.5, opacity: i ? 0.75 : 1, dashArray: i ? '9 7' : null, interactive: false }).addTo(routeLayer);
+    });
+    for (const s of stops) {
+      if (done.has(s.id)) continue;
+      const n = route ? route.ids.indexOf(s.id) + 1 : 0;
+      L.marker(ll(s.pos), {
+        icon: L.divIcon({ className: 'tlm-icon key-stop', html: `<span class="key-num">${n || '•'}</span>`, iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -13] }),
+        zIndexOffset: 2500 - n, keyboard: false,
+      }).bindPopup(() => popup(s.name, [s.place ? t('keys.near', { v: s.place }) : null], s.icon) + keyButton(s.id)).addTo(routeLayer);
+    }
+  }
+
+  function keyRow(s, extra, action) {
+    return `<li data-stop="${esc(s.id)}" class="${extra}">${action.before || ''}`
+      + (s.icon ? `<img src="${esc(s.icon)}" alt="" loading="lazy">` : '')
+      + `<div class="k-text"><div class="k-name">${esc(s.name)}</div>`
+      + (route?.risky.has(s.id) ? `<div class="k-sub k-risk">${esc(t('keys.danger'))}</div>` : '')
+      + `<div class="k-sub">${esc([s.place ? t('keys.near', { v: s.place }) : null, s.locks.length > 1 ? t('keys.doors', { n: s.locks.length }) : null].filter(Boolean).join(' · '))}</div></div>`
+      + `${action.after}</li>`;
+  }
+
+  function renderKeyPanel(stops, done) {
+    const open = stops.filter((s) => !done.has(s.id));
+    $('#keyBadge').textContent = open.length;
+    $('#keyBadge').hidden = !open.length;
+    $('#keyClear').hidden = !stops.length;
+    if (openPanelName !== 'keys') return;
+    const rank = (s) => (done.has(s.id) ? 1000 : route ? route.ids.indexOf(s.id) : 0);
+    $('#keyRoute').innerHTML = [...stops].sort((a, b) => rank(a) - rank(b)).map((s) => {
+      const isDone = done.has(s.id), n = route && !isDone ? route.ids.indexOf(s.id) + 1 : 0;
+      return keyRow(s, isDone ? 'done' : '', {
+        before: `<span class="key-num ${n ? '' : 'off'}">${isDone ? '✓' : n || '•'}</span>`,
+        after: `<button type="button" data-done="${isDone ? 0 : 1}" class="${isDone ? 'on' : ''}" aria-label="${esc(t('keys.done'))}" data-tip="${esc(t('keys.done'))}">${CHECK}</button>`
+          + `<button type="button" data-remove aria-label="${esc(t('keys.remove'))}" data-tip="${esc(t('keys.remove'))}">${CROSS}</button>`,
+      });
+    }).join('');
+    const q = $('#keySearch').value.trim().toLowerCase(), chosen = new Set(stops.map((s) => s.id));
+    const rest = keyStops().filter((s) => !chosen.has(s.id) && (!q || `${s.name} ${s.short} ${s.place || ''}`.toLowerCase().includes(q)));
+    $('#keyList').innerHTML = rest.map((s) => keyRow(s, '', { after: '<span class="k-add">+</span>' })).join('');
+    $('#keySearch').hidden = !keyStops().length;
+    const note = !keyStops().length ? t('keys.none')
+      : !stops.length ? t('keys.pick')
+      : !open.length ? t('keys.allDone')
+      : !route ? t(raidTrail().length ? 'keys.planning' : 'keys.waiting')
+      : t('keys.route', { n: open.length, d: Math.round(route.metres / 10) * 10 }) + (route.walkable ? '' : `\n${t('keys.straight')}`);
+    $('#keyNote').textContent = note;
+  }
+
+  async function renderKeys() {
+    if (!data || !lmap) return;
+    const stops = chosenStops(), done = doneStops(stops), trail = raidTrail(), last = trail[trail.length - 1];
+    const open = stops.filter((s) => !done.has(s.id));
+    const signature = JSON.stringify([currentKey, view, open.map((s) => s.id), last && [last.x, last.y, last.z]]);
+    if (signature !== routeSignature) {
+      routeSignature = signature;
+      const token = ++routeToken, current = () => token === routeToken && !!lmap;
+      route = null;
+      drawRoute(stops, done);
+      if (last && open.length && view === 'map') {
+        renderKeyPanel(stops, done);
+        let planned = null;
+        try {
+          planned = await planRoute([last.x, last.y, last.z], open, current);
+        } catch (e) {
+          console.error(e);
+        }
+        if (!current() || !planned) return;
+        route = planned;
+        drawRoute(stops, done);
+      }
+    }
+    renderKeyPanel(stops, done);
+  }
+
+  function bindKeys() {
+    const onRow = (e) => {
+      const li = e.target.closest('[data-stop]'), btn = e.target.closest('button');
+      if (!li) return;
+      const stop = keyStops().find((s) => s.id === li.dataset.stop);
+      if (btn?.dataset.done != null) markStop(li.dataset.stop, btn.dataset.done === '1');
+      else if (btn || li.parentElement.id === 'keyList') toggleStop(li.dataset.stop);
+      else if (stop) lmap.flyTo(ll(stop.pos), Math.max(lmap.getZoom(), fitZoom + 2), { duration: 0.5 });
+    };
+    $('#keyRoute').onclick = onRow;
+    $('#keyList').onclick = onRow;
+    $('#keyClear').onclick = () => savePlan([]);
+    $('#keySearch').oninput = () => renderKeyPanel(chosenStops(), doneStops(chosenStops()));
+    $('#map').addEventListener('click', (e) => {
+      const btn = e.target.closest?.('.pop-btn');
+      if (!btn) return;
+      toggleStop(btn.dataset.stop);
+      lmap.closePopup();
+    });
   }
 
   function switchLayer() {
@@ -727,6 +984,8 @@
     lmap.attributionControl.addAttribution(`<a href="https://tarkov.dev" target="_blank" rel="noopener">tarkov.dev</a>${cfg.author ? ' · ' + esc(t('map.author', { v: cfg.author })) : ''}`);
     canvas = L.canvas({ padding: 0.4 });
     lmap.createPane('basemap').style.zIndex = 250;
+    routeLayer = null;
+    routeSignature = '';
     createBaseLayer(bounds);
     lmap.fitBounds(bounds);
     fitZoom = lmap.getZoom();
@@ -748,6 +1007,7 @@
     for (const id of Object.keys(builders)) rebuild(id);
     renderPlayer();
     renderLobby();
+    renderKeys();
   }
 
   const mode = () => live?.gameMode || 'regular';
@@ -795,6 +1055,7 @@
       store.set('map', key);
       $('#mapPicker').value = key;
       renderAll();
+      renderScene();
     } catch (e) {
       if (token === loadToken) toast(t('err.map', { msg: e.message }));
     } finally {
@@ -1107,7 +1368,61 @@
     if (isMobile()) openPanel(null);
   }
 
+  let squad = [], squadKey = '', lobbyGroupHtml = '';
+
+  const gearTile = (i, cls = '') => {
+    const title = [i.name || i.shortName, i.armorClass ? t('squad.class', { n: i.armorClass }) : null, i.ammo ? `${i.rounds} × ${i.ammo}` : null].filter(Boolean).join(' · ');
+    const src = cls ? i.image || i.icon : i.icon;
+    return `<span class="gear-tile ${cls}" title="${esc(title)}">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}<i>${esc(i.shortName || '?')}</i>`
+      + (i.armorClass ? `<b class="g-class">${i.armorClass}</b>` : '')
+      + (i.count > 1 ? `<b>${esc(i.count >= 10000 ? fmtCompact(i.count) : i.count)}</b>` : '') + '</span>';
+  };
+
+  const gearItems = (items) => items.map((i) => i.items
+    ? `<span class="gear-case">${gearTile(i)}${gearItems(i.items)}</span>` : gearTile(i)).join('');
+
+  function gearHtml(g, name) {
+    const bags = g.bags.filter((b) => b.items.length);
+    return `${g.warnings.length ? `<div class="gear-warn">${g.warnings.map((w) => `<span>${esc(t('squad.warn.' + w))}</span>`).join('')}</div>` : ''}
+      <div class="gear-weapons">${g.weapons.map((i) => gearTile(i, i.slot === 'Scabbard' ? 'melee' : 'wide')).join('')}</div>
+      <div class="gear-worn">${g.worn.map((i) => gearTile(i, 'worn')).join('')}</div>
+      ${g.ammo.length ? `<div class="gear-ammo">${g.ammo.map((a) => `<span title="${esc(`${a.name} · ${t('squad.pen', { n: a.penetration })}`)}">${a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy">` : ''}<b>${a.count}</b> ${esc(a.shortName || a.name || '?')}</span>`).join('')}</div>` : ''}
+      ${bags.length ? `<details class="gear-bags" data-member="${esc(name)}"><summary>${esc(t('squad.contents'))}</summary>${bags.map((b) => `<h4>${esc(t('squad.bag.' + b.slot))}</h4><div class="gear-items">${gearItems(b.items)}</div>`).join('')}</details>` : ''}`;
+  }
+
+  const memberHtml = (m) => `<div class="member${m.gear ? ' has-gear' : ''}">
+      <div class="m-head"><div><div class="m-name">${m.leader ? '★ ' : ''}${esc(m.name || t('common.unknown'))}</div>
+        <div class="m-info">${esc([m.level ? t('lobby.level', { n: m.level }) : null, m.side ? m.side.toUpperCase() : null].filter(Boolean).join(' · '))}</div></div>
+        ${m.gear ? `<div class="m-value" title="${esc(t('squad.valueTip'))}">${esc(fmtCompact(m.gear.value))} ₽</div>` : ''}</div>
+      <div class="m-ready ${m.ready ? 'yes' : 'no'}">${esc(t(m.ready ? 'lobby.ready' : 'lobby.notReady'))}${m.gear ? `<span class="muted"> · ${esc(t('squad.asOf', { time: fmtTime(m.gear.time) }))}</span>` : ''}</div>
+      ${m.gear ? gearHtml(m.gear, m.name) : `<div class="m-info">${esc(t('squad.wait'))}</div>`}
+    </div>`;
+
+  async function loadSquad() {
+    const members = live?.group?.members || [];
+    const key = JSON.stringify([members.map((m) => [m.name, m.gear]), live?.dataStatus, settings.lang, live?.gameLanguage]);
+    if (key === squadKey) return;
+    squadKey = key;
+    if (!members.some((m) => m.gear)) {
+      squad = [];
+      return;
+    }
+    try {
+      const list = await (await fetch(`/api/squad?lang=${encodeURIComponent(settings.lang)}`)).json();
+      if (key !== squadKey) return;
+      squad = list;
+      renderLobby();
+    } catch {
+      squadKey = '';
+    }
+  }
+
+  document.addEventListener('error', (e) => {
+    if (e.target.tagName === 'IMG' && e.target.closest?.('.gear-tile, .gear-ammo')) e.target.remove();
+  }, true);
+
   function renderLobby() {
+    renderDebrief();
     const el = $('#lobby');
     const searching = live && (live.phase === 'matching' || live.phase === 'starting');
     if (!searching || lobbyDismissedFor === raidKey() || view !== 'map') {
@@ -1135,11 +1450,13 @@
     const members = g.members || [];
     const role = g.selfLeader ? 'lobby.leader' : members.length ? 'lobby.member' : 'common.solo';
     const self = `<div class="member self"><div class="m-name">${esc(t('lobby.you'))}</div><div class="m-info">${esc(t(role))}</div></div>`;
-    $('#lobbyGroup').innerHTML = self + members.map((m) => `<div class="member">
-        <div class="m-name">${m.leader ? '★ ' : ''}${esc(m.name || t('common.unknown'))}</div>
-        <div class="m-info">${esc([m.level ? t('lobby.level', { n: m.level }) : null, m.side ? m.side.toUpperCase() : null].filter(Boolean).join(' · '))}</div>
-        <div class="m-ready ${m.ready ? 'yes' : 'no'}">${esc(t(m.ready ? 'lobby.ready' : 'lobby.notReady'))}</div>
-      </div>`).join('');
+    const groupHtml = self + members.map((m, i) => memberHtml(squad[i]?.name === m.name ? { ...m, gear: squad[i].gear } : { ...m, gear: null })).join('');
+    if (lobbyGroupHtml !== groupHtml) {
+      const box = $('#lobbyGroup');
+      const opened = new Set([...box.querySelectorAll('.gear-bags[open]')].map((d) => d.dataset.member));
+      box.innerHTML = lobbyGroupHtml = groupHtml;
+      box.querySelectorAll('.gear-bags').forEach((d) => { d.open = opened.has(d.dataset.member); });
+    }
 
     const mapData = data && data.key === mapKey ? data : null;
     if (mapData) {
@@ -1160,6 +1477,137 @@
     tickLobby();
   }
 
+  const PLAY_WITHIN = 10 * 60000;
+  const OFFLINE_FOR = 60 * 60000;
+  const sinceRaid = () => Date.now() + serverOffset - Date.parse(live.lastRaid.end);
+
+  function debriefWanted() {
+    const r = live?.lastRaid;
+    if (!r || view !== 'map' || live.game === 'arena' || store.get('debriefDone', null) === r.end) return false;
+    return live.phase === 'menu' || (live.phase === 'offline' && sinceRaid() < OFFLINE_FOR);
+  }
+
+  function closeDebrief() {
+    if (!live?.lastRaid) return;
+    store.set('debriefDone', live.lastRaid.end);
+    renderDebrief();
+    renderScene();
+  }
+
+  const WEATHER_BLOCK = 3 * 3600000;
+  const dayPart = (h) => (h < 5 || h >= 21.5 ? 'night' : h < 7 || h >= 19 ? 'dusk' : 'day');
+
+  function tarkovHour(ms, variant) {
+    return (((variant === 'PAST' ? 15 : 3) * 3600000 + ms * 7) % 86400000) / 3600000;
+  }
+
+  function autoWeather(map, ms) {
+    let h = Math.floor(ms / WEATHER_BLOCK);
+    for (const c of map || '') h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+    const roll = ((h ^ (h >>> 13)) >>> 0) / 4294967296, winter = [11, 0, 1].includes(new Date(ms).getMonth());
+    if (winter) return roll < 0.5 ? 'snow' : roll < 0.65 ? 'rain' : 'clear';
+    return roll < 0.3 ? 'rain' : 'clear';
+  }
+
+  function sceneView(ended = false) {
+    const now = Date.now() + serverOffset, r = live?.lastRaid, inRaid = !ended && raidPhase();
+    let map = (inRaid && (live.mapKey || live.group?.mapKey)) || currentKey || store.get('map', null), time = dayPart(new Date().getHours()), since = now;
+    if (inRaid) {
+      const variant = live.group?.timeVariant;
+      time = variant ? dayPart(tarkovHour(now, variant)) : 'day';
+      if (live.raidStart) since = Date.parse(live.raidStart);
+    } else if (r && (ended || (sinceRaid() < OFFLINE_FOR && store.get('debriefDone', null) !== r.end))) {
+      const end = Date.parse(r.end);
+      map = r.mapKey || map;
+      time = r.timeVariant ? dayPart(tarkovHour(end, r.timeVariant)) : 'day';
+      since = end - (r.duration || 0) * 1000;
+    }
+    return {
+      map: settings.sceneMap ? map : null,
+      time: settings.sceneTime === 'auto' ? time : settings.sceneTime,
+      weather: settings.sceneWeather === 'auto' ? autoWeather(map, since) : settings.sceneWeather,
+    };
+  }
+
+  const renderScene = () => ShturmanRaidEnd.backdrop($('#scene'), sceneView());
+  const prepareScene = () => ShturmanRaidEnd.prepare(sceneView());
+
+  const INTRO_WITHIN = 20000;
+  const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const animAudio = () => (settings.animSound ? audio() : null);
+
+  function playRaidStart(prev) {
+    if (!prev || prev.phase === 'raid' || live.phase !== 'raid' || live.game === 'arena') return;
+    if (document.hidden || view !== 'map' || calmMotion()) return;
+    if (!live.raidStart || Date.now() + serverOffset - Date.parse(live.raidStart) > INTRO_WITHIN) return;
+    const m = mapList.find((x) => x.key === live.mapKey);
+    ShturmanRaidEnd.play({
+      kind: 'start', view: sceneView(), label: t('debrief.started'), map: live.mapName || t('unknown.map'), skip: t('debrief.skip'),
+      time: m?.raidDuration ? t('time.min', { n: m.raidDuration }) : '',
+      details: [live.raidSide ? (live.raidSide === 'scav' ? 'SCAV' : 'PMC') : null, live.server, fmtTime(live.raidStart)].filter(Boolean).join('  ·  '),
+      audio: animAudio(), onClosed: () => setTimeout(prepareScene, 1500),
+    });
+  }
+
+  function playRaidEnd() {
+    if (!playFor || document.hidden || view !== 'map') return;
+    const r = live?.lastRaid;
+    const fits = r && r.end === playFor && live.phase === 'menu' && live.game !== 'arena' && sinceRaid() < PLAY_WITHIN;
+    playFor = null;
+    if (!fits || calmMotion()) return;
+    ShturmanRaidEnd.play({
+      kind: 'end', view: sceneView(true), label: t('debrief.ended'), map: r.mapName || t('unknown.map'), time: r.duration == null ? '' : fmtDur(r.duration), skip: t('debrief.skip'),
+      details: [r.side ? (r.side === 'scav' ? 'SCAV' : 'PMC') : null, r.server, fmtTime(r.end)].filter(Boolean).join('  ·  '),
+      audio: animAudio(), onClosed: renderDebrief,
+    });
+    renderDebrief();
+  }
+
+  async function loadRaids(key) {
+    raidsFor = key;
+    try {
+      raids = await fetchJson(`/api/history?lang=${encodeURIComponent(settings.lang)}`);
+    } catch {
+      raidsFor = null;
+      return;
+    }
+    renderDebrief();
+  }
+
+  function renderDebrief() {
+    const el = $('#debrief');
+    el.hidden = !debriefWanted() || (ShturmanRaidEnd.playing() && !document.querySelector('.raid-end.hit'));
+    if (el.hidden) return;
+    const r = live.lastRaid, key = `${r.end}|${settings.lang}`;
+    if (raidsFor !== key) loadRaids(key);
+    const meta = [];
+    if (r.side) meta.push([t('lobby.side'), r.side === 'scav' ? 'Scav' : 'PMC']);
+    if (r.mode) meta.push([t('lobby.mode'), r.mode === 'pve' ? 'PvE' : 'PvP']);
+    if (r.server) meta.push([t('lobby.server'), r.server]);
+    if (r.queueSeconds != null) meta.push([t('lobby.queue'), fmtDur(r.queueSeconds)]);
+    if (r.groupSize > 1) meta.push([t('lobby.group'), String(r.groupSize)]);
+    const list = raids || [], today = dayKey(new Date());
+    const timed = (items) => items.filter((x) => x.duration != null), sum = (items) => timed(items).reduce((s, x) => s + x.duration, 0);
+    const todays = list.filter((x) => dayKey(new Date(x.start)) === today), here = list.filter((x) => x.mapKey === r.mapKey);
+    const tile = (label, value, sub = '') => `<div class="tile"><div class="t-label">${esc(label)}</div><div class="t-value">${esc(value)}</div><div class="t-sub">${esc(sub)}</div></div>`;
+    const since = (live.feed || []).filter((f) => ['quest', 'flea', 'income'].includes(f.kind) && Date.parse(f.time) >= Date.parse(r.end)).slice(0, 6);
+    $('#debriefBody').innerHTML = `<div class="lobby-head"><div>
+        <div class="lobby-phase">${esc(t('debrief.last'))} · ${esc(fmtTime(r.end))}</div>
+        <h2 class="lobby-map">${esc(r.mapName || t('unknown.map'))}</h2></div>
+        <div class="lobby-timer">${r.duration != null ? esc(fmtDur(r.duration)) : ''}</div></div>
+      <div class="lobby-meta">${meta.map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join('')}</div>
+      <div class="tiles">${tile(t('debrief.today'), raids ? String(todays.length) : '–', raids ? fmtHours(sum(todays)) : '')
+        + tile(t('debrief.average'), timed(here).length ? fmtDur(sum(here) / timed(here).length) : '–', raids ? t('hist.raidCount', { n: here.length }) : '')
+        + tile(t('debrief.quests'), String(Object.values(live.quests || {}).filter((q) => q.status === 'started').length))}</div>
+      <div class="lobby-cols"><div><h3>${esc(t('hist.recent'))}</h3><ul class="lobby-list debrief-raids">${[...list].sort((a, b) => Date.parse(b.start) - Date.parse(a.start)).slice(0, 5)
+        .map((x) => `<li><span>${esc(x.mapName)}</span><span class="muted">${esc(fmtTime(x.start))}</span><b>${x.duration != null ? esc(fmtDur(x.duration)) : '–'}</b></li>`).join('')}</ul></div>
+        <div><h3>${esc(t('debrief.since'))}</h3><ul class="lobby-list">${since.length
+        ? since.map((f) => `<li>${esc(feedText(f))}</li>`).join('') : `<li class="muted">${esc(t('debrief.nothing'))}</li>`}</ul></div></div>
+      <button id="debriefClose" class="btn" type="button">${esc(t('lobby.showMap'))}</button>`;
+    $('#debriefClose').onclick = closeDebrief;
+  }
+
   function tickLobby() {
     if ($('#lobby').hidden || !live) return;
     const now = Date.now() + serverOffset;
@@ -1171,6 +1619,7 @@
   function renderPlayer(pan = false) {
     if (!lmap) return;
     if (playerLayer) lmap.removeLayer(playerLayer);
+    playerLayer = null;
     playerLayer = L.layerGroup().addTo(lmap);
     const pts = (live?.trail || []).filter((p) => !p.mapKey || p.mapKey === currentKey);
     if (!pts.length) return;
@@ -1181,7 +1630,14 @@
       }
     }
     const last = pts[pts.length - 1];
-    if (enabled.player) {
+    const spawn = pts.find((p) => p.kind === 'spawn');
+    if (enabled.player && spawn) {
+      L.marker([spawn.z, spawn.x], {
+        icon: L.divIcon({ className: 'tlm-icon', html: ICON.spawn, iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12] }),
+        zIndexOffset: 2900, keyboard: false, meta: { x: spawn.x, y: spawn.y, z: spawn.z },
+      }).bindPopup(popup(t('player.spawn'), [t('player.spawnAt', { time: fmtTime(spawn.time) })])).addTo(playerLayer);
+    }
+    if (enabled.player && last !== spawn) {
       const rot = cfg.coordinateRotation || 0;
       const add = rot === 90 || rot === 270 ? rot + 180 : rot;
       const angle = (last.yaw ?? 0) + add;
@@ -1235,6 +1691,15 @@
     const prev = live;
     live = s;
     serverOffset = Date.parse(s.now) - Date.now();
+    if (prev && s.lastRaid && s.lastRaid.end !== prev.lastRaid?.end) playFor = s.lastRaid.end;
+    if (s.phase === 'starting' || s.phase === 'raid') {
+      ShturmanRaidEnd.stop('end');
+      setTimeout(prepareScene, 1500);
+    }
+    if (s.phase !== 'raid') ShturmanRaidEnd.stop('start');
+    playRaidStart(prev);
+    playRaidEnd();
+    renderScene();
     renderStatus();
     renderFeed();
     renderUpdate();
@@ -1259,7 +1724,10 @@
       else if ($('#arenaLive')) $('#arenaLive').innerHTML = arenaLiveHtml();
     }
     maybeFollowRaidMap();
+    renderKeys();
+    loadSquad();
     renderLobby();
+    if (prev && mapList.length && (prev.gameMode || 'regular') !== (s.gameMode || 'regular')) reloadAll();
     if (prev && prev.gameLanguage !== s.gameLanguage && settings.lang === 'auto' && mapList.length) {
       relocalize().then(reloadAll);
     }
@@ -1273,6 +1741,7 @@
       return;
     }
     renderPlayer(true);
+    renderKeys();
   }
 
   function renderStatus() {
@@ -1299,7 +1768,7 @@
     let hint = '';
     if (!live.logsDir) hint = t('hint.noLogs');
     else if (live.dataStatus === 'error') hint = `${t('hint.dataError')} ${esc(live.dataError || '')}`;
-    else if (live.phase === 'raid' && !(live.trail || []).some((p) => !p.mapKey || p.mapKey === live.mapKey)) {
+    else if (live.phase === 'raid' && !(live.trail || []).some((p) => p.kind !== 'spawn' && (!p.mapKey || p.mapKey === live.mapKey))) {
       if (shotHintFor !== live.raidStart) {
         shotHintFor = live.raidStart;
         shotHintUntil = Date.now() + 8000;
@@ -1391,8 +1860,9 @@
       : `<li><span></span><span class="muted">${esc(t('feed.empty'))}</span></li>`;
     if (fresh.some((f) => f.kind === 'match')) flashTitle(t('feed.matchFlash'));
     const kind = TONE_PRIORITY.find((k) => fresh.some((f) => f.kind === k));
-    if (kind) beep(TONES[kind]);
-    for (const f of [...fresh].reverse().slice(-3)) showEventToast(f);
+    const shown = (k) => (k === 'raidEnd' && ShturmanRaidEnd.playing('end')) || (k === 'raid' && ShturmanRaidEnd.playing('start'));
+    if (kind && !(shown(kind) && settings.animSound)) beep(TONES[kind]);
+    for (const f of [...fresh].reverse().slice(-3)) if (!shown(f.kind)) showEventToast(f);
     if (fresh.length && openPanelName !== 'events') $('#eventDot').hidden = false;
     lastFeedId = all.reduce((max, f) => Math.max(max, f.id), lastFeedId ?? 0);
   }
@@ -1420,6 +1890,7 @@
 
   function openPanel(name) {
     if (name === 'phone' && !isLocalPage) name = null;
+    if (![...document.querySelectorAll('#drawer section[data-panel]')].some((s) => s.dataset.panel === name)) name = null;
     openPanelName = name;
     $('#drawer').hidden = !name;
     document.querySelectorAll('#rail [data-panel]').forEach((b) => b.classList.toggle('active', b.dataset.panel === name));
@@ -1429,14 +1900,21 @@
     });
     if (name === 'events') $('#eventDot').hidden = true;
     if (name === 'phone') renderPhone();
+    if (name === 'keys') renderKeys();
     store.set('panel', name);
   }
 
   let audioCtx = null;
-  function beep(freqs) {
-    if (!settings.sound) return;
+  function audio() {
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    } catch { }
+    return audioCtx;
+  }
+
+  function beep(freqs) {
+    if (!settings.sound || !audio()) return;
+    try {
       let t = audioCtx.currentTime;
       for (const f of freqs) {
         const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
@@ -1493,16 +1971,20 @@
   const setConn = (on) => $('#conn').classList.toggle('on', on);
 
   function setView(v) {
+    const onMap = v === 'map';
     view = v;
     document.querySelectorAll('.views button').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
-    $('#mapWrap').hidden = v !== 'map';
-    $('#pageWrap').hidden = v === 'map';
-    document.querySelector('.tb-left').hidden = v !== 'map';
-    $('#rail').hidden = v !== 'map';
-    $('#drawer').hidden = v !== 'map' || !openPanelName;
+    $('#mapWrap').hidden = !onMap;
+    $('#pageWrap').hidden = onMap;
+    document.querySelector('.tb-left').hidden = !onMap;
+    $('#rail').hidden = !onMap;
+    $('#drawer').hidden = !onMap || !openPanelName;
     renderStatus();
-    if (v === 'map') {
+    if (onMap) {
       lmap?.invalidateSize();
+      renderKeys();
+      playRaidEnd();
+      maybeFollowRaidMap();
       renderLobby();
     } else if (v === 'history') {
       renderHistory();
@@ -1976,6 +2458,22 @@
       saveSettings();
       if (sound.checked) beep([880]);
     };
+    for (const id of ['sceneMap', 'sceneTime', 'sceneWeather']) {
+      const field = $('#' + id), key = field.type === 'checkbox' ? 'checked' : 'value';
+      field[key] = settings[id];
+      field.onchange = () => {
+        settings[id] = field[key];
+        saveSettings();
+        renderScene();
+      };
+    }
+    const animSound = $('#animSound');
+    animSound.checked = settings.animSound;
+    animSound.onchange = () => {
+      settings.animSound = animSound.checked;
+      saveSettings();
+      if (!animSound.checked) ShturmanRaidEnd.mute();
+    };
     document.querySelectorAll('[data-event]').forEach((c) => {
       c.checked = settings.eventCats[c.dataset.event] !== false;
       c.onchange = () => {
@@ -2051,7 +2549,9 @@
         }
       };
     }
+    document.addEventListener('visibilitychange', () => setTimeout(playRaidEnd, 300));
     $('#mapPicker').onchange = (e) => {
+      if (view === 'map' && !$('#debrief').hidden) closeDebrief();
       if (raidPhase()) manualMapFor = raidKey();
       loadMap(e.target.value);
     };
@@ -2106,6 +2606,8 @@
       if (li) focusObjective(li.dataset.q, +li.dataset.o);
     };
 
+    bindKeys();
+
     $('#phoneRailBtn').hidden = !isLocalPage;
     $('#phoneEnabled').onchange = async (e) => {
       await post(`/api/phone/enabled/${e.target.checked}`);
@@ -2148,6 +2650,7 @@
     renderStatus();
     renderFeed();
     renderMapQuests();
+    renderKeys();
     renderLobby();
     if (view !== 'map') setView(view);
     if (openPanelName === 'phone') renderPhone();
@@ -2184,6 +2687,8 @@
       live = s;
       serverOffset = Date.parse(s.now) - Date.now();
     } catch { }
+    renderScene();
+    setInterval(renderScene, 60000);
     await setLanguage(uiLanguage());
     showSplash();
     buildLayerPanel();

@@ -34,9 +34,20 @@ Only download Shturman from this page. Each release lists the SHA-256 checksum o
 - **Raid detection from the logs**: search, match found (with sound), raid start and end, search and loading time,
   server, raid ID, PvP/PvE. The map switches to the raid map automatically.
 - **Your position**: press the screenshot key in raid. EFT writes position and view direction into the file name.
+- **Your spawn**: shown without a screenshot whenever EFT writes it to the log (not in every raid)
+- **Key route**: pick the keys you are bringing. Once your position is known, Shturman draws the shortest route through
+  all of them, around mines, water and rocks, and updates it with every screenshot. Stops behind an unavoidable danger zone get a warning.
+- **Backgrounds**: every map has its own dark 3D scene, by day, at dusk or at night, with rain or snow. In group raids the time of
+  day follows the raid time you picked. The weather is decoration, EFT does not write it to the logs.
+- **Raid start**: a short walk through that scene, which clears into the map. Click or Esc skips it, and its sound can be
+  turned off in the settings.
+- **Raid end screen**: the map fades into the same scene, followed by an overview of the raid, your day and new quests or sales.
+- **Squad loadouts** on the loading screen: as soon as a group member is ready, you see their weapons, armor, ammo and
+  bags with item pictures, the approximate value and hints such as low ammo. EFT writes this to your log. It is never
+  saved by Shturman
 - **Loading screen** while searching: group with level, side and ready state, estimated wait, bosses and your quests
   on that map
-- **Quests** from the logs (started, completed, failed) with objectives, keys and items to bring
+- **Quests** from the logs (started, completed, failed), separate for PvP and PvE, with objectives, keys and items to bring
 - **Raid history**, **income** (flea sales, quest rewards, insurance) and **events** with sounds per category
 - **Tarkov Arena**: Shturman switches to the Arena tab by itself. Match found sound, Discord status and a match
   history with matches per day, play time, search and loading time per map and mode.
@@ -66,7 +77,7 @@ access on the first start. It checks GitHub for a newer release on start and sho
 | `--data "PATH"` | own data folder for cache, settings and history (e.g. for tests) |
 | `--no-browser` | do not open the browser on start |
 
-Your data lives in `%LOCALAPPDATA%\Shturman` (history, settings, cache). Delete that folder to reset Shturman.
+Your data lives in `%LOCALAPPDATA%\Shturman` (history, chosen keys, settings, cache). Delete that folder to reset Shturman.
 
 ## Limits
 
@@ -81,7 +92,7 @@ authors take no responsibility for bans or other account actions.
 
 ## Building from source
 
-Requires the .NET 8 SDK.
+Requires the .NET 10 SDK.
 
 ```
 dotnet run -c Release
@@ -101,6 +112,8 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 - `Services/TarkovData.cs`: data from json.tarkov.dev, cached for 6 hours
 - `Services/EventHub.cs`: live state and server-sent events to the browser
 - `Services/DiscordPresence.cs`: Discord status over the local Discord IPC pipe
+- `tools/scenes/`: 3D scenes behind the map (GLSL) and the script that renders them to `wwwroot/scenes/`
+- `wwwroot/route.js`: walkable grid from the SVG map, path finding and stop order for the key route
 - `wwwroot/`: interface (Leaflet), texts in `wwwroot/lang/<code>.json`
 
 ## License

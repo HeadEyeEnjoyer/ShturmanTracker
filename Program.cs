@@ -59,6 +59,7 @@ builder.Services.AddSingleton(opts);
 builder.Services.AddSingleton(fileLog);
 builder.Services.AddSingleton<EftPaths>();
 builder.Services.AddSingleton<TarkovData>();
+builder.Services.AddSingleton<KeyPlan>();
 builder.Services.AddSingleton<EventHub>();
 builder.Services.AddSingleton<HistoryStore>();
 builder.Services.AddSingleton(phoneAccess);
@@ -138,6 +139,8 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.MapGet("/api/status", (string? lang, EventHub hub) => Results.Json(hub.Snapshot(lang), EventHub.Json));
+
+app.MapGet("/api/squad", (string? lang, EventHub hub) => Results.Json(hub.Squad(lang), EventHub.Json));
 
 app.MapGet("/api/maps", async (string? lang, string? mode, TarkovData data, CancellationToken ct) =>
 {
@@ -265,6 +268,24 @@ app.MapPost("/api/settings", (SettingsChange change, HttpContext ctx, UserSettin
 app.MapPost("/api/trail/clear", (EventHub hub) =>
 {
     hub.ClearTrail();
+    return Results.NoContent();
+});
+
+app.MapPost("/api/keys/plan/{layout}", (string layout, string[] stops, KeyPlan keys, EventHub hub) =>
+{
+    if (!keys.Set(layout, stops)) return Results.BadRequest();
+    hub.BroadcastState();
+    return Results.NoContent();
+});
+
+app.MapPost("/api/keys/done", (KeyDone change, EventHub hub) =>
+{
+    if (string.IsNullOrEmpty(change.Stop) || change.Stop.Length > 64) return Results.BadRequest();
+    hub.Update(s =>
+    {
+        if (!change.Done) s.KeysDone.Remove(change.Stop);
+        else if (s.KeysDone.Count < 200) s.KeysDone.Add(change.Stop);
+    });
     return Results.NoContent();
 });
 
@@ -527,5 +548,7 @@ static Task DenyAsync(HttpContext ctx, int status, string reason)
         <body><div><h1>{{System.Net.WebUtility.HtmlEncode(title)}}</h1><p>{{System.Net.WebUtility.HtmlEncode(text)}}</p></div></body></html>
         """);
 }
+
+record KeyDone(string? Stop, bool Done);
 
 record SettingsChange(bool? DeleteScreenshotsAfterRaid, bool? DiscordPresence, bool? DebugOutput, string? Language, string? ScreenshotsDir);

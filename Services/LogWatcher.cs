@@ -28,6 +28,9 @@ public sealed class LogWatcher : BackgroundService
     static readonly Regex AccountIdRx = new(@"AccountId:(?<v>\d+)", RegexOptions.Compiled);
     static readonly Regex GroupIdRx = new(@"^Matching with group id:\s*(?<v>\S*)", RegexOptions.Compiled);
     static readonly Regex GameTimerRx = new(@"^GameTimer utcNow:\S+ \S+ start:\S+ \S+ escape:(?<esc>\S+ \S+)", RegexOptions.Compiled);
+    static readonly Regex PositionRx = new(
+        @"^Reason:\w+, Position:\((?<x>-?[\d.]+), (?<y>-?[\d.]+), (?<z>-?[\d.]+)\)", RegexOptions.Compiled);
+    static readonly TimeSpan SpawnWindow = TimeSpan.FromSeconds(5);
     const string RoubleTpl = "5449016a4bdc2d6f028b456f";
 
     readonly EventHub _hub;
@@ -37,6 +40,7 @@ public sealed class LogWatcher : BackgroundService
     readonly ILogger<LogWatcher> _log;
     bool _live;
     bool _wasRunning;
+    DateTimeOffset _lastEntry;
 
     public LogWatcher(EventHub hub, TarkovData data, EftPaths paths, HistoryStore history, ILogger<LogWatcher> log)
     {
@@ -62,8 +66,12 @@ public sealed class LogWatcher : BackgroundService
     {
         string? logsDir = null, session = null;
         var tails = new Dictionary<string, FileTail>(StringComparer.OrdinalIgnoreCase);
-        var savedQuests = _history.Quests();
-        _hub.Update(s => { foreach (var (id, q) in savedQuests) s.Quests[id] = q; }, broadcast: false);
+        var (pvp, pve) = (_history.Quests(false), _history.Quests(true));
+        _hub.Update(s =>
+        {
+            foreach (var (id, q) in pvp) s.PvpQuests[id] = q;
+            foreach (var (id, q) in pve) s.PveQuests[id] = q;
+        }, broadcast: false);
         var nextDirLookup = DateTime.MinValue;
         var nextProcessCheck = DateTime.MinValue;
 
@@ -91,6 +99,7 @@ public sealed class LogWatcher : BackgroundService
 
                     if (newest != null && !string.Equals(newest, session, StringComparison.OrdinalIgnoreCase))
                     {
+                        CloseOpenRaid();
                         _live = session != null;
                         session = newest;
                         tails.Clear();
@@ -123,6 +132,7 @@ public sealed class LogWatcher : BackgroundService
 
     void ReadWholeSession(string dir)
     {
+        _hub.Update(s => s.StartSession(Path.GetFileName(dir)), broadcast: false);
         var entries = new List<Entry>();
         foreach (var file in LogFiles(dir).Where(f => !IsOutputLog(f)))
         {
@@ -131,6 +141,12 @@ public sealed class LogWatcher : BackgroundService
             entries.AddRange(TakeEntries(tail, flushAll: true));
         }
         foreach (var entry in entries.OrderBy(e => e.Time)) Handle(entry);
+        CloseOpenRaid();
+    }
+
+    void CloseOpenRaid()
+    {
+        if (_hub.Read(s => s.CurrentRaidKey) is { } key) _history.EndRaid(key, _lastEntry);
     }
 
     void PollSession(string dir, Dictionary<string, FileTail> tails)
@@ -248,6 +264,7 @@ public sealed class LogWatcher : BackgroundService
 
     void Handle(Entry e)
     {
+        _lastEntry = e.Time;
         try
         {
             switch (e.Type)
@@ -337,6 +354,7 @@ public sealed class LogWatcher : BackgroundService
             _hub.Update(s =>
             {
                 s.MapKey = key;
+                s.RaidId = s.Server = null;
                 if (s.Phase is "menu" or "offline")
                 {
                     s.Phase = "matching";
@@ -385,13 +403,22 @@ public sealed class LogWatcher : BackgroundService
             _hub.Update(s =>
             {
                 s.Phase = "raid";
-                s.RaidStart = e.Time;
                 s.InsuranceSeen = false;
                 mapKey = s.MapKey;
+                if (s.RaidId != null && s.MapKey != null && _history.Rejoin(s.RaidId, s.MapKey, e.Time) is { } known)
+                {
+                    s.RaidStart = known.Start;
+                    s.CurrentRaidKey = known.Key;
+                    return;
+                }
+                s.RaidStart = e.Time;
+                s.SpawnUntil = e.Time + SpawnWindow;
+                s.KeysDone.Clear();
+                s.Trail.Clear();
                 if (s.MapKey == null) return;
                 raid = new RaidRecord
                 {
-                    Key = $"{e.Time:yyyyMMddHHmmss}|{s.MapKey}",
+                    Key = HistoryStore.RaidKey(e.Time, s.MapKey),
                     MapKey = s.MapKey,
                     Mode = s.GameMode,
                     Start = e.Time,
@@ -405,6 +432,25 @@ public sealed class LogWatcher : BackgroundService
             }, _live);
             if (raid != null) _history.UpsertRaid(raid);
             _hub.Feed("raid", "raid", e.Time, _live, mapKey: mapKey);
+        }
+        else if (msg.StartsWith("Reason:", StringComparison.Ordinal))
+        {
+            var m = PositionRx.Match(msg);
+            if (!m.Success) return;
+            double G(string name) => double.Parse(m.Groups[name].Value, CultureInfo.InvariantCulture);
+            var (x, y, z) = (G("x"), G("y"), G("z"));
+            string? mapKey = null;
+            bool spawn = false;
+            _hub.Update(s =>
+            {
+                if (s.Phase != "raid") return;
+                mapKey = s.MapKey;
+                spawn = e.Time <= s.SpawnUntil;
+                s.SpawnUntil = null;
+            }, broadcast: false);
+            if (mapKey == null || !spawn) return;
+            _hub.AddPosition(new PlayerPosition(x, y, z, null, e.Time, mapKey, "spawn"), _live);
+            if (_live) _log.LogInformation("Spawn from log: {Map} x {X:0.0} y {Y:0.0} z {Z:0.0}", mapKey, x, y, z);
         }
         else if (msg.StartsWith("Network game matching cancelled", StringComparison.Ordinal)
                  || msg.StartsWith("Network game matching aborted", StringComparison.Ordinal))
@@ -430,16 +476,17 @@ public sealed class LogWatcher : BackgroundService
             _hub.Update(s =>
             {
                 if (selfAid != null) s.SelfAid = selfAid;
-                if (s.Phase == "raid")
+                if (s.Phase == "raid" || s.CurrentRaidKey != null)
                 {
                     raidEnded = true;
                     mapKey = s.MapKey;
                     raidStart = s.RaidStart;
                     raidKey = s.CurrentRaidKey;
-                    s.CurrentRaidKey = null;
+                    s.LeaveRaid(e.Time);
                 }
                 if (s.Phase != "matching") s.Phase = "menu";
-            }, _live);
+            }, broadcast: false);
+            if (_live && !raidEnded) _hub.BroadcastState();
             if (raidEnded)
             {
                 if (raidKey != null) _history.EndRaid(raidKey, e.Time);
@@ -476,6 +523,13 @@ public sealed class LogWatcher : BackgroundService
         }
     }
 
+    static void AddMember(LiveState s, GroupMember member)
+    {
+        if (member.Aid == s.SelfAid) return;
+        if (s.Group.Members.TryGetValue(member.Aid, out var known)) member.Gear ??= known.Gear;
+        s.Group.Members[member.Aid] = member;
+    }
+
     static GroupMember ReadMember(JsonElement p) => new()
     {
         Aid = p.Prop("aid") is { } aid ? aid.GetRawText().Trim('"') : p.Str("_id") ?? "",
@@ -508,11 +562,12 @@ public sealed class LogWatcher : BackgroundService
             case "GroupMatchInviteAccept":
             {
                 var member = ReadMember(root);
+                member.Gear = SquadGear.Read(root, e.Time);
                 _hub.Update(s =>
                 {
                     s.Group.AdoptPendingInvite(s.SelfAid, e.Time);
                     if (s.Group.Members.Count == 0) s.Group.LeaderAid ??= s.SelfAid;
-                    if (member.Aid != s.SelfAid) s.Group.Members[member.Aid] = member;
+                    AddMember(s, member);
                 }, _live);
                 _hub.Feed("group", "groupJoin", e.Time, _live, Args(("name", member.Name)));
                 break;
@@ -525,10 +580,11 @@ public sealed class LogWatcher : BackgroundService
                 if (root.Prop("extendedProfile") is not { } profile) break;
                 var member = ReadMember(profile);
                 member.Ready = true;
+                member.Gear = SquadGear.Read(profile, e.Time);
                 _hub.Update(s =>
                 {
                     s.Group.AdoptPendingInvite(s.SelfAid, e.Time);
-                    if (member.Aid != s.SelfAid) s.Group.Members[member.Aid] = member;
+                    AddMember(s, member);
                 }, _live);
                 break;
             }
@@ -632,7 +688,7 @@ public sealed class LogWatcher : BackgroundService
                 if (repeatableTrader == null)
                 {
                     var quest = new QuestStatus(status, e.Time);
-                    _history.SetQuest(questId, quest);
+                    _history.SetQuest(questId, quest, _hub.Read(s => s.GameMode) == "pve");
                     _hub.Update(s =>
                     {
                         if (!s.Quests.TryGetValue(questId, out var known) || known.Time <= e.Time) s.Quests[questId] = quest;
@@ -701,6 +757,7 @@ public sealed class LogWatcher : BackgroundService
         var (running, started) = ProcessRunning("EscapeFromTarkov", session, _paths.CustomLogsDir);
 
         bool changed = false;
+        if (!running && _hub.Read(s => s.Phase == "raid")) CloseOpenRaid();
         _hub.Update(s =>
         {
             changed = s.GameRunning != running || (!running && s.Phase != "offline");

@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0d10">
+  <meta name="theme-color" content="#070909">
   <title>Shturman</title>
   <link rel="icon" type="image/png" sizes="64x64" href="icon-64.png">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="apple-mobile-web-app-title" content="Shturman">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="app.css?v=28">
+  <link rel="stylesheet" href="app.css?v=37">
 </head>
 <body>
+  <div id="scene" aria-hidden="true"></div>
   <div id="app">
     <header id="topbar">
       <div class="tb-left">
@@ -41,6 +42,10 @@
       <button data-panel="quests" data-i18n-tip="panel.questsTip">
         <svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/></svg>
         <span id="questBadge" class="rail-badge" hidden></span>
+      </button>
+      <button data-panel="keys" data-i18n-tip="panel.keysTip">
+        <svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4"/><path d="m10.5 12.5 9-9M15.5 7.5l3 3M18 5l2.5 2.5"/></svg>
+        <span id="keyBadge" class="rail-badge" hidden></span>
       </button>
       <button data-panel="bosses" data-i18n-tip="panel.bosses">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
@@ -83,6 +88,14 @@
             </div>
           </div>
           <ul id="mapQuests" class="quest-list"></ul>
+        </section>
+
+        <section data-panel="keys" data-i18n-title="panel.keys">
+          <p id="keyNote" class="key-note"></p>
+          <ol id="keyRoute" class="key-list key-route"></ol>
+          <button id="keyClear" class="link-btn" type="button" data-i18n="keys.clear" hidden>Clear selection</button>
+          <input type="search" id="keySearch" class="key-search" data-i18n-ph="keys.search" autocomplete="off">
+          <ul id="keyList" class="key-list"></ul>
         </section>
 
         <section data-panel="bosses" data-i18n-title="panel.bosses">
@@ -136,8 +149,30 @@
           </div>
           <button id="clearTrail" class="link-btn" data-i18n="set.clearTrail">Clear path</button>
 
+          <h3 data-i18n="set.scene">Background</h3>
+          <label class="switch"><span data-i18n="set.sceneMap">Own background for every map</span><input type="checkbox" id="sceneMap"><i></i></label>
+          <div class="field-row">
+            <span data-i18n="set.sceneTime">Time of day</span>
+            <select id="sceneTime">
+              <option value="auto" data-i18n="set.sceneAuto">Automatic</option>
+              <option value="day" data-i18n="set.timeDay">Day</option>
+              <option value="dusk" data-i18n="set.timeDusk">Dusk</option>
+              <option value="night" data-i18n="set.timeNight">Night</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <span data-i18n="set.weather">Weather</span>
+            <select id="sceneWeather">
+              <option value="auto" data-i18n="set.sceneAuto">Automatic</option>
+              <option value="clear" data-i18n="set.weatherClear">Clear</option>
+              <option value="rain" data-i18n="set.weatherRain">Rain</option>
+              <option value="snow" data-i18n="set.weatherSnow">Snow</option>
+            </select>
+          </div>
+
           <h3 data-i18n="set.sound">Sound</h3>
           <label class="switch"><span data-i18n="set.soundOn">Sounds for events</span><input type="checkbox" id="sound"><i></i></label>
+          <label class="switch"><span data-i18n="set.animSound">Raid animation sound</span><input type="checkbox" id="animSound"><i></i></label>
           <label class="switch"><span data-i18n="set.timeWarn">Time left warning (10 / 5 / 1 min)</span><input type="checkbox" data-event="time"><i></i></label>
           <button id="soundTest" class="link-btn" data-i18n="set.soundTest">Test sound</button>
 
@@ -206,6 +241,7 @@
           <button id="lobbyClose" class="btn" data-i18n="lobby.showMap">Show map</button>
         </div>
       </div>
+      <div id="debrief" class="lobby" hidden><div id="debriefBody" class="lobby-inner"></div></div>
       <div id="toasts" class="toasts"></div>
       <div id="loading" class="loading" hidden><div class="spinner"></div><span id="loadingText" data-i18n="common.loading">Loading…</span></div>
       <div id="toast" class="toast" hidden></div>
@@ -248,6 +284,9 @@
   </svg>
 
   <script src="vendor/leaflet/leaflet.js"></script>
-  <script src="app.js?v=28"></script>
+  <script src="route.js?v=37"></script>
+  <script src="scenes.js?v=37"></script>
+  <script src="raidend.js?v=37"></script>
+  <script src="app.js?v=37"></script>
 </body>
 </html>

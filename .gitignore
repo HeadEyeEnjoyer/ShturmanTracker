@@ -11,3 +11,4 @@ out/
 *.log
 discord-logo.png
 start.bat
+tools/scenes/tmp-edge*/

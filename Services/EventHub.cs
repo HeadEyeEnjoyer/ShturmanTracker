@@ -6,7 +6,11 @@ using System.Threading.Channels;
 
 namespace TarkovLiveMap.Services;
 
-public sealed record PlayerPosition(double X, double Y, double Z, double? Yaw, DateTimeOffset Time, string? MapKey);
+public sealed record PlayerPosition(double X, double Y, double Z, double? Yaw, DateTimeOffset Time, string? MapKey,
+    string? Kind = null);
+
+public sealed record LastRaid(string? MapKey, DateTimeOffset? Start, DateTimeOffset End, string? Side, string? Mode, string? Server,
+    double? QueueSeconds, double? LoadSeconds, int GroupSize, string? TimeVariant);
 
 public sealed record QuestStatus(string Status, DateTimeOffset Time);
 
@@ -16,6 +20,7 @@ public sealed class GroupMember
     public string? Name, Side;
     public int? Level;
     public bool Ready;
+    public Gear? Gear;
 }
 
 public sealed class GroupState
@@ -111,11 +116,15 @@ public sealed class LiveState
     public string? MapKey, RaidId, Server, CurrentRaidKey;
     public string? RaidSide;
     public bool InsuranceSeen;
+    public DateTimeOffset? SpawnUntil;
+    public readonly HashSet<string> KeysDone = new();
     public DateTimeOffset? QueueStart, RaidStart;
     public DateTimeOffset? RaidEnd;
     public double? QueueSeconds, LoadSeconds;
+    public LastRaid? LastRaid;
     public readonly List<PlayerPosition> Trail = new();
-    public readonly Dictionary<string, QuestStatus> Quests = new();
+    public readonly Dictionary<string, QuestStatus> PvpQuests = new(), PveQuests = new();
+    public Dictionary<string, QuestStatus> Quests => GameMode == "pve" ? PveQuests : PvpQuests;
     public readonly GroupState Group = new();
 
     public void StartSession(string session)
@@ -123,11 +132,23 @@ public sealed class LiveState
         Session = session;
         Phase = "menu";
         MapKey = RaidId = Server = CurrentRaidKey = null;
+        RaidSide = null;
+        SpawnUntil = null;
         InsuranceSeen = false;
+        LastRaid = null;
         QueueStart = RaidStart = RaidEnd = null;
         QueueSeconds = LoadSeconds = null;
         Trail.Clear();
         Group.Clear();
+    }
+
+    public void LeaveRaid(DateTimeOffset end)
+    {
+        LastRaid = new LastRaid(MapKey, RaidStart, end, RaidSide, GameMode, Server, QueueSeconds, LoadSeconds, Group.Members.Count + 1, Group.TimeVariant);
+        RaidId = Server = CurrentRaidKey = RaidSide = null;
+        SpawnUntil = null;
+        QueueStart = null;
+        QueueSeconds = LoadSeconds = null;
     }
 }
 
@@ -159,15 +180,17 @@ public sealed class EventHub
     readonly LiveState _state = new();
     readonly TarkovData _data;
     readonly EftPaths _paths;
+    readonly KeyPlan _keys;
     readonly ILogger<EventHub> _log;
     Dictionary<string, JsonElement>? _english;
     int _nextSubscriber;
     long _nextFeedId;
 
-    public EventHub(TarkovData data, EftPaths paths, ILogger<EventHub> log)
+    public EventHub(TarkovData data, EftPaths paths, KeyPlan keys, ILogger<EventHub> log)
     {
         _data = data;
         _paths = paths;
+        _keys = keys;
         _log = log;
         _data.NamesLoaded += BroadcastState;
     }
@@ -301,14 +324,14 @@ public sealed class EventHub
         return form.ValueKind == JsonValueKind.String ? form.GetString() : null;
     }
 
-    public void AddPosition(PlayerPosition position)
+    public void AddPosition(PlayerPosition position, bool broadcast = true)
     {
         lock (_gate)
         {
             _state.Trail.Add(position);
             if (_state.Trail.Count > MaxTrail) _state.Trail.RemoveRange(0, _state.Trail.Count - MaxTrail);
         }
-        Broadcast("position", _ => position);
+        if (broadcast) Broadcast("position", _ => position);
     }
 
     public void ClearTrail() => Update(s => s.Trail.Clear());
@@ -321,6 +344,17 @@ public sealed class EventHub
         if (item.ItemId != null) args["item"] = _data.ItemName(item.ItemId, lang);
         if (item.TraderId != null) args["trader"] = _data.TraderName(item.TraderId, lang);
         return args;
+    }
+
+    public object Squad(string? lang)
+    {
+        var (members, leader) = Read(s => (s.Group.Members.Values
+            .Select(m => (m.Aid, m.Name, m.Level, m.Side, m.Ready, m.Gear)).ToArray(), s.Group.LeaderAid));
+        return members.Select(m => new
+        {
+            name = m.Name, level = m.Level, side = m.Side, ready = m.Ready, leader = m.Aid == leader,
+            gear = m.Gear != null ? SquadGear.View(m.Gear, _data, lang) : null,
+        }).ToArray();
     }
 
     public object Snapshot(string? lang)
@@ -374,7 +408,23 @@ public sealed class EventHub
                 raidEnd = s.RaidEnd,
                 raidId = s.RaidId,
                 server = s.Server,
+                lastRaid = s.LastRaid is { } r ? new
+                {
+                    mapKey = r.MapKey,
+                    mapName = r.MapKey != null ? _data.MapName(r.MapKey, lang) : null,
+                    end = r.End,
+                    duration = r.Start.HasValue ? (r.End - r.Start.Value).TotalSeconds : (double?)null,
+                    side = r.Side,
+                    mode = r.Mode,
+                    server = r.Server,
+                    queueSeconds = r.QueueSeconds,
+                    loadSeconds = r.LoadSeconds,
+                    groupSize = r.GroupSize,
+                    timeVariant = r.TimeVariant,
+                } : null,
                 trail = s.Trail.ToArray(),
+                keys = _keys.All(),
+                keysDone = s.KeysDone.ToArray(),
                 quests = new Dictionary<string, QuestStatus>(s.Quests),
                 unknownQuests = s.Quests.Count(q => q.Value.Status == "started" && _data.HasTask(q.Key) == false),
                 group = new
@@ -382,11 +432,12 @@ public sealed class EventHub
                     members = s.Group.Members.Values.Select(m => new
                     {
                         name = m.Name, level = m.Level, side = m.Side, ready = m.Ready,
-                        leader = m.Aid == s.Group.LeaderAid,
+                        leader = m.Aid == s.Group.LeaderAid, gear = m.Gear?.Time,
                     }).ToArray(),
                     selfLeader = s.Group.LeaderAid != null && s.Group.LeaderAid == s.SelfAid,
                     mapKey = s.Group.MapKey,
                     side = s.Group.Side,
+                    timeVariant = s.Group.TimeVariant,
                     estimateSeconds = s.Group.EstimateSeconds,
                     estimateAt = s.Group.EstimateAt,
                 },

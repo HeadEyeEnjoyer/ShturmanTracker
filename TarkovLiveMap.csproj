@@ -1,16 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>TarkovLiveMap</RootNamespace>
     <AssemblyName>Shturman</AssemblyName>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Product>Shturman</Product>
     <Description>Shturman Tracker for Escape from Tarkov</Description>
     <ApplicationIcon>shturman.ico</ApplicationIcon>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
     <DefaultItemExcludes>$(DefaultItemExcludes);release\**;publish\**</DefaultItemExcludes>

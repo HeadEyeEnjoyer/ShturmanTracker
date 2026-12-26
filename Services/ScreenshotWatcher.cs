@@ -103,7 +103,6 @@ public sealed class ScreenshotWatcher : BackgroundService
             if (files.Count == 0) return;
 
             var moved = RecycleBin.Move(files);
-            _log.LogInformation("{Count} raid screenshots moved to the recycle bin", moved);
             if (moved > 0)
                 _hub.Feed("info", "shotsDeleted", DateTimeOffset.Now, live: true, new Dictionary<string, object?> { ["n"] = moved });
         }

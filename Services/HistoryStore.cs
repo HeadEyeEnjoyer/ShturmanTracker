@@ -52,11 +52,14 @@ public sealed class IncomeRecord
 
 public sealed class HistoryStore : IDisposable
 {
+    static readonly TimeSpan LongestRaid = TimeSpan.FromMinutes(90);
+
     sealed class Data
     {
         public List<RaidRecord> Raids { get; set; } = new();
         public List<IncomeRecord> Income { get; set; } = new();
         public Dictionary<string, QuestStatus> Quests { get; set; } = new();
+        public Dictionary<string, QuestStatus>? QuestsPve { get; set; }
         public List<ArenaRecord> Arena { get; set; } = new();
     }
 
@@ -65,7 +68,7 @@ public sealed class HistoryStore : IDisposable
     readonly object _gate = new();
     readonly Dictionary<string, RaidRecord> _raids = new();
     readonly Dictionary<string, IncomeRecord> _income = new();
-    readonly Dictionary<string, QuestStatus> _quests = new();
+    readonly Dictionary<string, QuestStatus> _quests = new(), _questsPve = new();
     readonly Dictionary<string, ArenaRecord> _arena = new();
     readonly Timer _saveTimer;
 
@@ -84,9 +87,11 @@ public sealed class HistoryStore : IDisposable
             if (!File.Exists(_path)) return;
             var data = JsonSerializer.Deserialize<Data>(File.ReadAllText(_path), EventHub.Json);
             if (data == null) return;
-            foreach (var r in data.Raids) _raids[r.Key] = r;
+            foreach (var r in Repair(data.Raids)) _raids[r.Key] = r;
             foreach (var i in data.Income) _income[i.Key] = i;
-            foreach (var (id, q) in data.Quests ?? new()) _quests[id] = q;
+            foreach (var (id, q) in data.Quests ?? new())
+                (data.QuestsPve == null && PlayedPve(q.Time) ? _questsPve : _quests)[id] = q;
+            foreach (var (id, q) in data.QuestsPve ?? new()) _questsPve[id] = q;
             foreach (var m in data.Arena ?? new()) _arena[m.Key] = m;
         }
         catch (Exception ex)
@@ -96,6 +101,31 @@ public sealed class HistoryStore : IDisposable
             _log.LogWarning("history.json unreadable, copy saved as {Backup}: {Error}", backup, ex.Message);
         }
     }
+
+    static List<RaidRecord> Repair(List<RaidRecord> raids)
+    {
+        var result = new List<RaidRecord>();
+        var byId = new Dictionary<string, RaidRecord>();
+        foreach (var raid in raids.OrderBy(r => r.Start))
+        {
+            if (raid.End - raid.Start > LongestRaid) raid.End = null;
+            if (raid.RaidId != null && !byId.TryAdd(raid.RaidId, raid))
+            {
+                var first = byId[raid.RaidId];
+                if (first.MapKey == raid.MapKey && raid.Start - first.Start < LongestRaid)
+                {
+                    first.End = raid.End ?? first.End;
+                    continue;
+                }
+                raid.RaidId = raid.Server = null;
+            }
+            result.Add(raid);
+        }
+        return result;
+    }
+
+    bool PlayedPve(DateTimeOffset time) =>
+        _raids.Values.MinBy(r => (r.Start - time).Duration())?.Mode == "pve";
 
     void Save()
     {
@@ -107,6 +137,7 @@ public sealed class HistoryStore : IDisposable
                 Raids = _raids.Values.OrderBy(r => r.Start).ToList(),
                 Income = _income.Values.OrderBy(i => i.Time).ToList(),
                 Quests = new Dictionary<string, QuestStatus>(_quests),
+                QuestsPve = new Dictionary<string, QuestStatus>(_questsPve),
                 Arena = _arena.Values.OrderBy(m => m.Start).ToList(),
             }, EventHub.Json);
         }
@@ -135,6 +166,23 @@ public sealed class HistoryStore : IDisposable
         ScheduleSave();
     }
 
+    public RaidRecord? Rejoin(string raidId, string mapKey, DateTimeOffset time)
+    {
+        RaidRecord? raid;
+        lock (_gate)
+        {
+            raid = _raids.Values.Where(r => r.RaidId == raidId && r.MapKey == mapKey && r.Start < time && time - r.Start < LongestRaid)
+                .MinBy(r => r.Start);
+            if (raid == null) return null;
+            raid.End = null;
+            _raids.Remove(RaidKey(time, mapKey));
+        }
+        ScheduleSave();
+        return raid;
+    }
+
+    public static string RaidKey(DateTimeOffset start, string mapKey) => $"{start:yyyyMMddHHmmss}|{mapKey}";
+
     public void EndRaid(string key, DateTimeOffset end)
     {
         lock (_gate)
@@ -152,14 +200,15 @@ public sealed class HistoryStore : IDisposable
         if (added) ScheduleSave();
     }
 
-    public void SetQuest(string id, QuestStatus status)
+    public void SetQuest(string id, QuestStatus status, bool pve)
     {
         bool changed = false;
+        var quests = pve ? _questsPve : _quests;
         lock (_gate)
         {
-            if (!_quests.TryGetValue(id, out var current) || status.Time >= current.Time && status != current)
+            if (!quests.TryGetValue(id, out var current) || status.Time >= current.Time && status != current)
             {
-                _quests[id] = status;
+                quests[id] = status;
                 changed = true;
             }
         }
@@ -185,9 +234,9 @@ public sealed class HistoryStore : IDisposable
         lock (_gate) return _arena.Values.OrderByDescending(m => m.Start).ToList();
     }
 
-    public Dictionary<string, QuestStatus> Quests()
+    public Dictionary<string, QuestStatus> Quests(bool pve)
     {
-        lock (_gate) return new Dictionary<string, QuestStatus>(_quests);
+        lock (_gate) return new Dictionary<string, QuestStatus>(pve ? _questsPve : _quests);
     }
 
     public List<RaidRecord> Raids()

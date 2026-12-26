@@ -1,10 +1,13 @@
 using System.Collections.Concurrent;
+using System.Runtime;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace TarkovLiveMap.Services;
 
-sealed record ItemInfo(string? Name, string? Short, long Price, string? Category, string? Icon);
+public sealed record ItemDetails(string? Image, string? Caliber, int? Penetration, int? ArmorClass);
+
+sealed record ItemInfo(string? Name, string? Short, long Price, string? Category, string? Icon, ItemDetails Details);
 
 sealed record BringOption(string Id, string? Name, string? Icon);
 
@@ -15,7 +18,7 @@ sealed class BringNeed
     public BringOption[] Options { get; init; } = [];
 }
 
-sealed record MapEntry(string Key, string Name, string? NameId, string? ScenePath, int? RaidDuration,
+sealed record MapEntry(string Key, string Layout, string Name, string? NameId, string? ScenePath, int? RaidDuration,
     JsonElement Config, JsonElement Api);
 
 sealed class ModeData
@@ -104,6 +107,8 @@ public sealed class TarkovData
 
     public string? ItemName(string id, string? lang = null) => Translations(lang)?.GetValueOrDefault($"{id} Name");
 
+    public string? ItemShortName(string id, string? lang = null) => Translations(lang)?.GetValueOrDefault($"{id} ShortName");
+
     public string? TraderName(string id, string? lang = null) => Translations(lang)?.GetValueOrDefault($"{id} Nickname");
 
     public bool? HasTask(string id) =>
@@ -123,6 +128,13 @@ public sealed class TarkovData
     public long ItemValue(string id) => DefaultItem(id)?.Price ?? 0;
 
     public string? ItemIcon(string id) => DefaultItem(id)?.Icon;
+
+    public ItemDetails? ItemDetails(string id) => DefaultItem(id)?.Details;
+
+    public bool ItemsLoaded
+    {
+        get { lock (_modes) return _modes.ContainsKey("regular"); }
+    }
 
     public async Task WarmupAsync(CancellationToken ct = default) => await GetEntriesAsync(null, null, ct);
 
@@ -278,6 +290,7 @@ public sealed class TarkovData
             _mapJson.Clear();
             Status = "ready";
             LastError = null;
+            _ = Task.Run(ReleaseMemoryAsync, CancellationToken.None);
             return md;
         }
         catch (Exception ex)
@@ -327,6 +340,13 @@ public sealed class TarkovData
         }
     }
 
+    static async Task ReleaseMemoryAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(10));
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+    }
+
     bool IsFresh(string path, TimeSpan maxAge)
     {
         if (!File.Exists(path)) return false;
@@ -374,11 +394,22 @@ public sealed class TarkovData
             if (price <= 0) price = it.Arr("sellToTrader").Select(s => s.Num("priceRUB") ?? 0).DefaultIfEmpty(0).Max();
             if (price <= 0) price = it.Num("basePrice") ?? 0;
             items[p.Name] = new ItemInfo(it.Str("name"), it.Str("shortName"), (long)price,
-                it.Strings("handbookCategories").FirstOrDefault(), it.Str("iconLink"));
+                it.Strings("handbookCategories").FirstOrDefault(), it.Str("iconLink"), ParseDetails(data, it));
         }
         var categories = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var p in data.Obj("handbookCategories")) categories[p.Name] = p.Value.Str("name");
         return (items, categories);
+    }
+
+    static ItemDetails ParseDetails(JsonElement data, JsonElement item)
+    {
+        var properties = item.Prop("properties") ?? default;
+        var image = item.Str("baseImageLink");
+        if (properties.Str("defaultPreset") is { } preset)
+            image = data.Prop("items")?.Prop(preset)?.Str("baseImageLink") ?? image;
+        var caliber = properties.Str("caliber");
+        return new ItemDetails(image, caliber != null ? string.Intern(caliber) : null,
+            (int?)properties.Num("penetrationPower"), (int?)properties.Num("class"));
     }
 
     List<MapEntry> BuildEntries(JsonDocument config, ModeData md, Dictionary<string, string> tr)
@@ -404,7 +435,7 @@ public sealed class TarkovData
                 foreach (var key in keys)
                 {
                     if (!apiMaps.TryGetValue(key, out var api)) continue;
-                    list.Add(new MapEntry(key, T(tr, api.Str("name")) ?? key, api.Str("nameId"), api.Str("scenePath"),
+                    list.Add(new MapEntry(key, keys[0], T(tr, api.Str("name")) ?? key, api.Str("nameId"), api.Str("scenePath"),
                         (int?)api.Num("raidDuration"), cfg, api));
                 }
             }
@@ -735,6 +766,7 @@ public sealed class TarkovData
         var result = new
         {
             key = entry.Key,
+            layout = entry.Layout,
             name = entry.Name,
             nameId = entry.NameId,
             raidDuration = entry.RaidDuration,

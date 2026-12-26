@@ -86,7 +86,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-.NET 8 runtime and ASP.NET Core (bundled in Shturman.exe)
+.NET 10 runtime and ASP.NET Core (bundled in Shturman.exe)
 ========================================================================
 
 Copyright (c) .NET Foundation and Contributors. MIT License.
